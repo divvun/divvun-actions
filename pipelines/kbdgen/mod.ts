@@ -83,6 +83,7 @@ export function pipelineKbdgen() {
           },
           label: "Build",
           command: [
+            "rustup target add wasm32-unknown-unknown",
             `cargo xwin build --bin kbdgen --release --target ${arch}`,
             upload,
           ],
@@ -110,6 +111,7 @@ export function pipelineKbdgen() {
           },
           label: "Build",
           command: [
+            "rustup target add wasm32-unknown-unknown",
             `${cargoCmd} build --bin kbdgen --release --target ${arch}`,
             upload,
           ],
