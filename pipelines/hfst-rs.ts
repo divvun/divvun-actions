@@ -41,6 +41,25 @@ const BINARY = "hfst"
 // unlocked build can silently drift off the reviewed revisions.
 const CARGO_BUILD = `cargo build --release --locked -p hfst-cli --bin ${BINARY}`
 
+// The suite runs under nextest, as the repository's README has it: each test
+// in a process of its own, which the suite relies on.
+const NEXTEST = "0.9.152"
+
+// The workspace's own checks, which no package's suite reaches: its format,
+// clippy at the deny level its Cargo.toml sets, and the Rust test suite under
+// the ci profile of its .config/nextest.toml.
+const CHECKS_KEY = "checks"
+const CHECKS = [
+  "echo '--- Format'",
+  "cargo fmt --all --check",
+  "echo '--- Clippy'",
+  "cargo clippy --locked --workspace --all-targets",
+  "echo '--- Installing cargo-nextest'",
+  `cargo binstall -y --force cargo-nextest@${NEXTEST}`,
+  "echo '--- The test suite'",
+  "cargo nextest run --locked --workspace --profile ci",
+]
+
 function command(input: CommandStep): CommandStep {
   return {
     ...input,
@@ -191,6 +210,16 @@ export function pipelineHfstRs(): BuildkitePipeline {
   const steps: BuildkitePipeline["steps"] = []
   const publishDependKeys: string[] = []
 
+  if (!pkg) {
+    steps.push(command({
+      key: CHECKS_KEY,
+      label: ":rust: Checks",
+      agents: { queue: "linux" },
+      command: CHECKS,
+    }))
+    publishDependKeys.push(CHECKS_KEY)
+  }
+
   for (const target of pkg ? [] : TARGETS) {
     const isWindows = target.includes("windows")
     const isMacos = target.includes("apple")
@@ -245,7 +274,16 @@ export function pipelineHfstRs(): BuildkitePipeline {
     steps.push(wasmPackageStep(command, WASM_PACKAGE))
     publishDependKeys.push("wasm-package")
   }
-  const pythonSteps = pythonPackageSteps(command, PYTHON_PACKAGE)
+  const pythonSteps = [
+    ...pythonPackageSteps(command, PYTHON_PACKAGE),
+    // mypy, strict, over the package and its tests.
+    command({
+      key: "python-typecheck",
+      label: ":python: typecheck",
+      agents: { queue: "linux" },
+      command: "python/check.sh typecheck",
+    }),
+  ]
   if (buildsPackage("python")) {
     steps.push({ group: "divvun-hfst", steps: pythonSteps })
     publishDependKeys.push(...pythonSteps.map((step) => step.key as string))
