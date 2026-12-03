@@ -9,6 +9,11 @@ import {
   publishGeneratedDocsData,
   run,
 } from "~/actions/common/docs-data.ts"
+import {
+  publishToStatsd,
+  readConfigureAc,
+} from "~/actions/common/statsd-publish.ts"
+import { componentVersions } from "~/actions/common/statsd.ts"
 
 /**
  * Publish `generated/docs-data` for the giella-core family of repos that
@@ -72,6 +77,13 @@ export async function runDocsDataPublish() {
         await gutRepoName(),
       ])
     }
+
+    // Only the package version is a result: maturity is a topic, which
+    // divvun-statsd reads from GitHub itself.
+    await publishToStatsd(async () => ({
+      kinds: { component_versions: componentVersions(await readConfigureAc()) },
+      files: new Map(),
+    }))
 
     await publishGeneratedDocsData(gh, outDir, repoMeta)
   } finally {

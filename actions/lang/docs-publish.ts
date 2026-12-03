@@ -7,13 +7,29 @@ import logger from "~/util/log.ts"
 import { BuildProps } from "../../pipelines/lang/mod.ts"
 import { makeTempDir } from "~/util/temp.ts"
 import { downloadAndRestoreDependencySnapshot } from "./common.ts"
-import { readTestlogs, type TestlogsManifest } from "./testlogs.ts"
+import {
+  readTestlogs,
+  suiteIdFromFile,
+  type TestlogsManifest,
+} from "./testlogs.ts"
 import {
   buildLogUrl,
   gutRepoName,
   publishGeneratedDocsData,
   run,
+  stdoutOf,
 } from "~/actions/common/docs-data.ts"
+import {
+  publishToStatsd,
+  readConfigureAc,
+} from "~/actions/common/statsd-publish.ts"
+import {
+  accuracyItem,
+  componentVersions,
+  countItem,
+  fileItems,
+  type Kind,
+} from "~/actions/common/statsd.ts"
 import {
   formatMiB,
   writeMinifiedGzip,
@@ -209,6 +225,91 @@ async function generateDocsData(
   }
 }
 
+// --- divvun-statsd -------------------------------------------------------
+
+/** The files in `dir` whose names match `pattern`, or none if it is absent. */
+async function filesIn(dir: string, pattern: RegExp): Promise<string[]> {
+  const files: string[] = []
+  if (!(await fs.exists(dir))) return files
+  for await (const entry of Deno.readDir(dir)) {
+    if (entry.isFile && pattern.test(entry.name)) {
+      files.push(path.join(dir, entry.name))
+    }
+  }
+  return files
+}
+
+/**
+ * This build's results for divvun-statsd, from the same sources as the
+ * branch's files but undigested: the versions and counts themselves, the
+ * suites' `-J` reports and the accuracy reports as `make check` wrote them.
+ * Every kind but maturity is expected, since the step runs only after a
+ * speller build and test, which produce the variants, the suites and the
+ * accuracy reports. Maturity is still a GitHub topic, which the service
+ * reads itself.
+ */
+async function statsdResults(
+  buildConfig: BuildProps,
+  scripts: string,
+  outDir: string,
+): Promise<{ kinds: Record<string, Kind>; files: Map<string, string> }> {
+  const root = Deno.cwd()
+  const kinds: Record<string, Kind> = {}
+  const files = new Map<string, string>()
+
+  kinds.component_versions = componentVersions(await readConfigureAc())
+  kinds.statistics = {
+    items: {
+      lemmas: countItem(
+        "count-all-lemmas.sh",
+        await stdoutOf("bash", [
+          path.join(scripts, "count-all-lemmas.sh"),
+          root,
+        ]),
+      ),
+      grammar_rules: countItem(
+        "count-gramcheck-rules.sh",
+        await stdoutOf("bash", [
+          path.join(scripts, "count-gramcheck-rules.sh"),
+          root,
+        ]),
+      ),
+    },
+  }
+
+  const variants = path.join(outDir, PKG_VARIANTS)
+  if (await fs.exists(variants)) {
+    kinds.variants = { items: { package: { file: PKG_VARIANTS } } }
+    files.set(PKG_VARIANTS, variants)
+  } else {
+    kinds.variants = {
+      items: {
+        package: { error: `no ${PKG_VARIANTS} from the speller-build step` },
+      },
+    }
+  }
+
+  const suites = fileItems(
+    await filesIn("docs/testlogs", /-lemmas\.json$/),
+    "testlogs",
+    suiteIdFromFile,
+  )
+  kinds.test_suites = { items: suites.items }
+  suites.parts.forEach((file, part) => files.set(part, file))
+
+  if (buildConfig.spellers) {
+    const reports = fileItems(
+      await filesIn("docs/typosreport", /^report(-.+)?\.json$/),
+      "typosreport",
+      accuracyItem,
+    )
+    kinds.speller_accuracy = { items: reports.items }
+    reports.parts.forEach((file, part) => files.set(part, file))
+  }
+
+  return { kinds, files }
+}
+
 // --- entry point --------------------------------------------------------
 
 export async function runLangDocsPublish() {
@@ -267,12 +368,10 @@ export async function runLangDocsPublish() {
       destDir: workDir,
       repos: ["giella-core"],
     })
-    await generateDocsData(
-      buildConfig,
-      path.join(workDir, "giella-core", "scripts"),
-      outDir,
-    )
+    const scripts = path.join(workDir, "giella-core", "scripts")
+    await generateDocsData(buildConfig, scripts, outDir)
     await buildTestlogs("docs/testlogs", outDir)
+    await publishToStatsd(() => statsdResults(buildConfig, scripts, outDir))
 
     await publishGeneratedDocsData(gh, outDir, repoMeta)
   } finally {

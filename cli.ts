@@ -32,6 +32,7 @@ import {
   runDesktopKeyboardWindows,
   runDivvunKeyboardAndroid,
   runDivvunKeyboardIOS,
+  runKeyboardStatsdPublish,
 } from "~/pipelines/keyboard/divvun-keyboard.ts"
 import { logJobEnvironment } from "~/util/job_environment.ts"
 import logger from "~/util/log.ts"
@@ -367,6 +368,7 @@ const keyboardActions: ActionParser[] = [
     runDesktopKeyboardDeployWindowsV4,
   ),
   action("keyboard-pahkat-publish", runKeyboardPahkatPublish),
+  action("keyboard-statsd-publish", runKeyboardStatsdPublish),
   action("kbdgen-deploy", runKbdgenDeploy),
   action("kbdgen-pahkat-publish", runKbdgenPahkatPublish),
   action("kbdgen-publish-v4", runKbdgenPublishV4),
