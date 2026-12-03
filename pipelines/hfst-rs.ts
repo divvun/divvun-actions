@@ -47,13 +47,20 @@ const NEXTEST = "0.9.152"
 
 // The workspace's own checks, which no package's suite reaches: its format,
 // clippy at the deny level its Cargo.toml sets, and the Rust test suite under
-// the ci profile of its .config/nextest.toml.
+// the ci profile of its .config/nextest.toml. Clippy runs again without default
+// features, which no other step builds: over the workspace, over hfst with its
+// tests, and over hfst-cli without its tests, which would turn hfst's foma
+// backend back on.
 const CHECKS_KEY = "checks"
 const CHECKS = [
   "echo '--- Format'",
   "cargo fmt --all --check",
   "echo '--- Clippy'",
   "cargo clippy --locked --workspace --all-targets",
+  "echo '--- Clippy, without default features'",
+  "cargo clippy --locked --workspace --all-targets --no-default-features",
+  "cargo clippy --locked -p hfst --all-targets --no-default-features",
+  "cargo clippy --locked -p hfst-cli --no-default-features",
   "echo '--- Installing cargo-nextest'",
   `cargo binstall -y --force cargo-nextest@${NEXTEST}`,
   "echo '--- The test suite'",

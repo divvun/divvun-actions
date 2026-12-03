@@ -66,6 +66,23 @@ Deno.test("a pull request runs hfst-rs's test suite under its ci nextest profile
   )
 })
 
+Deno.test("a pull request runs clippy over hfst-rs without default features", async () => {
+  const checks = (await steps({ pullRequest: "9" })).find((step) =>
+    step.key === "checks"
+  )
+  ok(checks)
+  const command = [checks.command].flat()
+  for (
+    const run of [
+      "cargo clippy --locked --workspace --all-targets --no-default-features",
+      "cargo clippy --locked -p hfst --all-targets --no-default-features",
+      "cargo clippy --locked -p hfst-cli --no-default-features",
+    ]
+  ) {
+    ok(command.includes(run), run)
+  }
+})
+
 Deno.test("dev-latest and a tools release wait for hfst-rs's checks", async () => {
   for (const tag of [undefined, "v0.2.0"]) {
     const publish = (await steps({ tag })).find(running("hfst-rs-publish"))
