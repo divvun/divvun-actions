@@ -51,6 +51,7 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
   "divvun-worker-speller",
   "pahkat",
   "pahkat-next",
+  "divvun-statsd",
   "pdf-strings",
   "kielipankki-donatespeech-app",
   "divvunspell-libreoffice",

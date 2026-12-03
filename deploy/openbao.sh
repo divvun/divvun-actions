@@ -27,8 +27,9 @@ POLICIES=(ci-builder pahkat-publish-ci)
 PIPELINES=(
   'lang-*' 'dict-*' 'keyboard-*' 'shared-*' 'template-*'
   borealium-dot-org cg3-rs divvun-actions divvun-dev-keyboard divvun-keyboard
-  divvun-runtime divvun-speech-py divvun-wind divvun-worker-grammar
-  divvun-worker-speller divvun-worker-tts divvunspell divvunspell-libreoffice
+  divvun-runtime divvun-speech-py divvun-statsd divvun-wind
+  divvun-worker-grammar divvun-worker-speller divvun-worker-tts divvunspell
+  divvunspell-libreoffice
   drb-kicker foma-rs frakt giella-core gut hfst-rs kbdgen kbdi
   kielipankki-donatespeech-app libpahkat msgrammar outto pahkat-next rsigncode
   teaksta

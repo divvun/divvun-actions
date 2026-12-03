@@ -111,6 +111,11 @@ import {
   runPahkatServerDeploy,
 } from "./pipelines/pahkat-server.ts"
 import { runPahkatCliPublish } from "./pipelines/pahkat-cli.ts"
+import {
+  pipelineDivvunStatsd,
+  runDivvunStatsdBumpManifest,
+  runDivvunStatsdDeploy,
+} from "./pipelines/divvun-statsd.ts"
 import { pipelineFrakt, runFraktPublish } from "./pipelines/frakt.ts"
 import {
   runPahkatMobileMavenPublish,
@@ -458,6 +463,8 @@ const serviceActions: ActionParser[] = [
   action("teaksta-bump-manifest", runTeakstaBumpManifest),
   action("pahkat-server-deploy", runPahkatServerDeploy),
   action("pahkat-server-bump-manifest", runPahkatServerBumpManifest),
+  action("divvun-statsd-deploy", runDivvunStatsdDeploy),
+  action("divvun-statsd-bump-manifest", runDivvunStatsdBumpManifest),
   ...[DIVVUN_WORKER_GRAMMAR, DIVVUN_WORKER_SPELLER].flatMap((worker) => [
     action(`${worker.name}-deploy`, () => runWorkerCdDeploy(worker)),
     action(
@@ -593,6 +600,7 @@ const REPOSITORY_PIPELINES = new Map<string, PipelineFactory>([
   ["drb-kicker", pipelineDrbKicker],
   ["teaksta", pipelineTeaksta],
   ["pahkat-next", pipelinePahkatServer],
+  ["divvun-statsd", pipelineDivvunStatsd],
   ["frakt", pipelineFrakt],
   ["divvun-worker-grammar", () => pipelineWorkerCd(DIVVUN_WORKER_GRAMMAR)],
   ["divvun-worker-speller", () => pipelineWorkerCd(DIVVUN_WORKER_SPELLER)],
