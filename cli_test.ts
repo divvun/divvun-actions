@@ -91,6 +91,7 @@ const GENERATED = [
   ["divvun-keyboard-windows-v4", "outto"],
   ["divvun-keyboard-deploy-windows-v4"],
   ["keyboard-pahkat-publish"],
+  ["keyboard-statsd-publish"],
   ["divvun-keyboard-windows", "outto"],
   ["divvun-keyboard-macos", "outto"],
   ["divvun-keyboard-deploy-outto"],

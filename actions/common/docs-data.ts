@@ -62,6 +62,19 @@ export async function run(
   return (await proc.spawn().status).code === 0
 }
 
+/** A command's stdout, or `null` if it failed. */
+export async function stdoutOf(
+  cmd: string,
+  args: string[],
+): Promise<string | null> {
+  const { code, stdout } = await new Deno.Command(cmd, {
+    args,
+    stdout: "piped",
+    stderr: "inherit",
+  }).output()
+  return code === 0 ? new TextDecoder().decode(stdout) : null
+}
+
 /**
  * giella-core's `scripts/` directory, for the badge scripts
  * (`make-version-json.sh`, `make-lemmacount.json.sh`, ...). These read the

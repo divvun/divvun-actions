@@ -19,6 +19,14 @@ import { GitHub } from "~/util/github.ts"
 import logger from "~/util/log.ts"
 import { uploadPahkatArtifact } from "~/util/pahkat_artifacts.ts"
 import { makeTempDir } from "~/util/temp.ts"
+import {
+  keyboardResults,
+  STATSD_URL_VARIABLE,
+} from "~/actions/common/statsd.ts"
+import {
+  publishToStatsd,
+  readConfigureAc,
+} from "~/actions/common/statsd-publish.ts"
 import { logXcodeVersion } from "~/util/xcode.ts"
 import keyboardDeploy from "../../actions/keyboard/deploy.ts"
 import { sentryUploadIOSDebugFiles } from "../../actions/sentry/upload-debug-files.ts"
@@ -778,5 +786,49 @@ export function pipelineDesktopKeyboard() {
     ],
   }
 
+  if (isMain && Deno.env.get(STATSD_URL_VARIABLE)) {
+    pipeline.steps.push(command({
+      label: "Publish results",
+      command: "divvun-actions run keyboard-statsd-publish",
+      soft_fail: true,
+      agents: {
+        queue: "linux",
+      },
+    }))
+  }
+
   return pipeline
+}
+
+/** The YAML files in `dir`, by name without `.yaml`; none if it is absent. */
+async function yamlFiles(dir: string): Promise<Map<string, string>> {
+  const files: Array<[string, string]> = []
+  try {
+    for await (const entry of Deno.readDir(dir)) {
+      if (!entry.isFile || !entry.name.endsWith(".yaml")) continue
+      files.push([
+        path.basename(entry.name, ".yaml"),
+        await Deno.readTextFile(path.join(dir, entry.name)),
+      ])
+    }
+  } catch (e) {
+    if (!(e instanceof Deno.errors.NotFound)) throw e
+  }
+  return new Map(files.sort(([a], [b]) => a.localeCompare(b)))
+}
+
+/**
+ * Upload the keyboard's versions, and the maturity its package version and
+ * layouts give it, to divvun-statsd.
+ */
+export async function runKeyboardStatsdPublish() {
+  const bundle = desktopKeyboardBundlePath()
+  await publishToStatsd(async () => ({
+    kinds: keyboardResults(
+      await readConfigureAc(),
+      await yamlFiles(path.join(bundle, "targets")),
+      [...(await yamlFiles(path.join(bundle, "layouts"))).values()],
+    ),
+    files: new Map(),
+  }))
 }
