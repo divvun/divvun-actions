@@ -137,6 +137,8 @@ const GENERATED = [
   ["pahkat-mobile-maven-publish"],
   ["pahkat-server-deploy"],
   ["pahkat-server-bump-manifest"],
+  ["divvun-statsd-deploy"],
+  ["divvun-statsd-bump-manifest"],
   ["libpahkat-android"],
   ["libpahkat-ios"],
   ["libpahkat-publish"],
