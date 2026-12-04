@@ -26,6 +26,9 @@ fi
 export DIVVUN_ACTIONS_PLUGIN_DIR=$PLUGIN_DIR
 export PATH="$PLUGIN_DIR/bin:$PATH"
 
+# Publish main builds' results to divvun-statsd by default; set to empty to disable.
+export DIVVUN_STATSD_URL="${DIVVUN_STATSD_URL-https://stats.giellalt.org}"
+
 # Nest each pipeline's checkout one level deeper, in a directory of its own.
 # The giella lang builds resolve their sibling dependencies at ../ --
 # giella-core, shared-*, other lang repos, the speller corpora -- and under
