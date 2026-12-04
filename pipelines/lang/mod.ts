@@ -463,7 +463,6 @@ export async function runLangDeploy() {
       release(builder.env, {
         tag: builder.env.tag,
         version: versionWithBuild,
-        package: pahkatSkip ? undefined : `main/${packageName}`,
       }),
     )
 
@@ -567,7 +566,6 @@ export async function runLangDeploy() {
       release(builder.env, {
         tag: releaseTag,
         version: devVersion,
-        package: pahkatSkip ? undefined : `main/${packageName}`,
       }),
     )
 

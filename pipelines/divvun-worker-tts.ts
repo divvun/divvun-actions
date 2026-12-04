@@ -118,11 +118,13 @@ export async function runDivvunWorkerTtsPublish() {
     allArtifacts.push(outPath)
   }
 
+  const version = builder.env.tag.replace(/^v/, "")
+
   // Create signed checksums
   await createSignedChecksums(
     allArtifacts.map((file) => path.basename(file)),
     await builder.ciKey(),
-    release(builder.env, { tag: builder.env.tag, version: builder.env.tag }),
+    release(builder.env, { tag: builder.env.tag, version }),
     archivePath.path,
   )
 
@@ -132,7 +134,6 @@ export async function runDivvunWorkerTtsPublish() {
   })
 
   // Build and push Docker images
-  const version = builder.env.tag.replace(/^v/, "")
 
   // Build and push GNU image
   const gnuBinaryPath = path.join(

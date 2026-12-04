@@ -1,7 +1,12 @@
-import * as path from "@std/path"
+import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js"
 import { crypto } from "@std/crypto/crypto"
+import { decodeBase64 } from "@std/encoding/base64"
+import * as path from "@std/path"
 import type { Env } from "./env.ts"
-import { makeTempFile } from "./temp.ts"
+import { makeTempDir, makeTempFile } from "./temp.ts"
+
+const ML_DSA_PUBLIC_KEY_LEN = 2592
+const ML_DSA_SIGNATURE_LEN = 4627
 
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("")
@@ -17,35 +22,14 @@ export async function blake3Hash(filePath: string): Promise<string> {
 }
 
 /**
- * Generate a BLAKE3SUMS file using the b3sum command line tool.
- * Format: `<hash>  <filename>` (two spaces, like sha256sum)
+ * The CI key pair in OpenBao's transit engine (`<name>` Ed25519 and
+ * `<name>-ml-dsa` ML-DSA-87), and the OpenBao credentials used to sign
+ * through it with `pahkat attest --transit-key`.
  */
-export async function generateBlake3Sums(
-  files: string[],
-  outputPath: string = "BLAKE3SUMS",
-  cwd?: string,
-): Promise<void> {
-  const cmd = new Deno.Command("b3sum", {
-    args: files,
-    cwd,
-    stdout: "piped",
-    stderr: "piped",
-  })
-
-  const { code, stdout, stderr } = await cmd.output()
-
-  if (code !== 0) {
-    const errorText = new TextDecoder().decode(stderr)
-    throw new Error(`b3sum failed with code ${code}: ${errorText}`)
-  }
-
-  await Deno.writeFile(outputPath, stdout)
-}
-
-/** The CI key: a minisign secret key and the password that opens it. */
 export type CiKey = {
-  secretKey: string
-  password: string
+  addr: string
+  token: string
+  name: string
 }
 
 /**
@@ -101,49 +85,22 @@ export function trustedComment(release: Release): string {
 }
 
 /**
- * Sign a file using minisign, with a trusted comment.
- * The password is piped to stdin.
- */
-export async function minisign(
-  filePath: string,
-  privateKeyPath: string,
-  password: string,
-  comment: string,
-): Promise<void> {
-  const cmd = new Deno.Command("minisign", {
-    args: ["-S", "-s", privateKeyPath, "-m", filePath, "-t", comment],
-    stdin: "piped",
-    stdout: "piped",
-    stderr: "piped",
-  })
-
-  const process = cmd.spawn()
-
-  const writer = process.stdin.getWriter()
-  await writer.write(new TextEncoder().encode(password + "\n"))
-  await writer.close()
-
-  const { code, stderr } = await process.output()
-
-  if (code !== 0) {
-    const errorText = new TextDecoder().decode(stderr)
-    throw new Error(`minisign failed with code ${code}: ${errorText}`)
-  }
-}
-
-/**
- * Write BLAKE3SUMS for a release's files and sign it with the CI key, its
- * trusted comment naming the release. The names are bare file names, which
- * Pahkat and drb-kicker match against asset names: with `directory` they
- * are relative to it and both outputs land there, otherwise relative to the
- * working directory.
+ * Write BLAKE3SUMS for a release's files and sign it with the CI transit pair
+ * through `pahkat attest --tool --transit-key`, its trusted comment naming
+ * the release. The names are bare file names, which Pahkat and drb-kicker
+ * match against asset names: with `directory` they are relative to it and
+ * both outputs land there, otherwise relative to the working directory.
  */
 export async function createSignedChecksums(
   files: string[],
   key: CiKey,
   release: Release,
   directory?: string,
+  cli?: string,
 ): Promise<{ checksumFile: string; signatureFile: string }> {
+  if (files.length === 0) {
+    throw new Error("BLAKE3SUMS needs at least one file")
+  }
   for (const file of files) {
     if (file === "" || /[\/\\\s]/.test(file)) {
       throw new Error(
@@ -154,17 +111,72 @@ export async function createSignedChecksums(
   if (new Set(files).size !== files.length) {
     throw new Error("BLAKE3SUMS lists each file once")
   }
-  const comment = trustedComment(release)
+  if (release.package != null) {
+    throw new Error(
+      `createSignedChecksums is for tool releases without a package (got ${release.package}); use publishRelease for Pahkat packages`,
+    )
+  }
+  trustedComment(release)
 
-  const checksumFile = path.join(directory ?? ".", "BLAKE3SUMS")
+  const baseDir = directory ?? "."
+  using staging = await makeTempDir({ prefix: "pahkat-attest-" })
+  for (const file of files) {
+    const source = path.join(baseDir, file)
+    const target = path.join(staging.path, file)
+    try {
+      await Deno.link(source, target)
+    } catch {
+      await Deno.copyFile(source, target)
+    }
+  }
+
+  const pahkat = cli ?? await (await import("~/util/pahkat.ts")).pahkatCli()
+  const { code, stdout } = await new Deno.Command(pahkat, {
+    args: [
+      "attest",
+      staging.path,
+      "--tool",
+      "--version",
+      release.version,
+      "--repo",
+      release.repo,
+      "--tag",
+      release.tag,
+      "--commit",
+      release.commit,
+      "--transit-key",
+      key.name,
+      "--json",
+    ],
+    env: {
+      PAHKAT_OPENBAO_ADDR: key.addr,
+      PAHKAT_OPENBAO_TOKEN: key.token,
+    },
+    stdout: "piped",
+    stderr: "inherit",
+  }).output()
+
+  if (code !== 0) {
+    let reason: string | undefined
+    try {
+      reason = JSON.parse(new TextDecoder().decode(stdout)).reason
+    } catch {
+      // ignore non-JSON output
+    }
+    throw new Error(
+      `pahkat attest --tool refused ${baseDir}: ${
+        reason ?? `it exited with ${code}`
+      }`,
+    )
+  }
+
+  const checksumFile = path.join(baseDir, "BLAKE3SUMS")
   const signatureFile = `${checksumFile}.minisig`
-
-  await generateBlake3Sums(files, checksumFile, directory)
-
-  using keyFile = await makeTempFile({ suffix: ".key" })
-  await Deno.writeTextFile(keyFile.path, key.secretKey)
-
-  await minisign(checksumFile, keyFile.path, key.password, comment)
+  await Deno.copyFile(path.join(staging.path, "BLAKE3SUMS"), checksumFile)
+  await Deno.copyFile(
+    path.join(staging.path, "BLAKE3SUMS.minisig"),
+    signatureFile,
+  )
 
   return { checksumFile, signatureFile }
 }
@@ -186,13 +198,106 @@ export function commentFields(comment: string): Map<string, string> {
 }
 
 /**
- * Check a release fetched from the server before anything in it runs: the
- * signature over its BLAKE3SUMS verifies against `key`, its trusted comment
- * names `name` at `version`, and `file`, saved at `saved`, has the BLAKE3
- * hash BLAKE3SUMS lists for it.
+ * Verify a six-line hybrid signature (minisign Ed25519 + ML-DSA-87) over
+ * `document` with domain `label` against the key pair (`minisignKey`,
+ * `mlDsaKey`), returning its trusted comment only when both halves verify.
+ */
+export async function verifyHybridSignature(
+  { label, document, signature, minisignKey, mlDsaKey }: {
+    label: "pahkat key list v1" | "pahkat plan v1" | "pahkat attestation v1"
+    document: Uint8Array
+    signature: string
+    minisignKey: string
+    mlDsaKey: string
+  },
+): Promise<string> {
+  const normalized = signature.endsWith("\n")
+    ? signature.slice(0, -1)
+    : signature
+  const lines = normalized.split("\n")
+  if (lines.length !== 6) {
+    throw new Error(
+      `The signature has ${lines.length} lines, not six (missing ML-DSA-87 half)`,
+    )
+  }
+  if (!lines[4].startsWith("untrusted comment:")) {
+    throw new Error("The signature's fifth line is not an untrusted comment")
+  }
+
+  let mlDsaSig: Uint8Array
+  let mlDsaPublicKey: Uint8Array
+  try {
+    mlDsaSig = decodeBase64(lines[5].trimEnd())
+  } catch {
+    throw new Error("The signature's sixth line is not valid base64")
+  }
+  if (mlDsaSig.length !== ML_DSA_SIGNATURE_LEN) {
+    throw new Error(
+      `The ML-DSA-87 signature is ${mlDsaSig.length} bytes, not ${ML_DSA_SIGNATURE_LEN}`,
+    )
+  }
+  try {
+    mlDsaPublicKey = decodeBase64(mlDsaKey.trim())
+  } catch {
+    throw new Error("The ML-DSA-87 public key is not valid base64")
+  }
+  if (mlDsaPublicKey.length !== ML_DSA_PUBLIC_KEY_LEN) {
+    throw new Error(
+      `The ML-DSA-87 public key is ${mlDsaPublicKey.length} bytes, not ${ML_DSA_PUBLIC_KEY_LEN}`,
+    )
+  }
+
+  using docFile = await makeTempFile({ prefix: "pahkat-verify-doc-" })
+  using sigFile = await makeTempFile({ suffix: ".minisig" })
+  await Deno.writeFile(docFile.path, document)
+  await Deno.writeTextFile(sigFile.path, `${lines.slice(0, 4).join("\n")}\n`)
+
+  const verified = await new Deno.Command("minisign", {
+    args: [
+      "-V",
+      "-Q",
+      "-P",
+      minisignKey,
+      "-m",
+      docFile.path,
+      "-x",
+      sigFile.path,
+    ],
+    stdout: "piped",
+    stderr: "piped",
+  }).output()
+  if (verified.code !== 0) {
+    throw new Error(
+      `The minisign half does not verify: ${
+        new TextDecoder().decode(verified.stderr).trim()
+      }`,
+    )
+  }
+  const comment = new TextDecoder().decode(verified.stdout).replace(
+    /\r?\n$/,
+    "",
+  )
+
+  const prefix = new TextEncoder().encode(`${label}\n${comment}\n`)
+  const message = new Uint8Array(prefix.length + document.length)
+  message.set(prefix, 0)
+  message.set(document, prefix.length)
+
+  if (!ml_dsa87.verify(mlDsaSig, message, mlDsaPublicKey)) {
+    throw new Error("The ML-DSA-87 half does not verify")
+  }
+
+  return comment
+}
+
+/**
+ * Check a release fetched from the server before anything in it runs: both
+ * halves of the signature over its BLAKE3SUMS verify against the CI pair
+ * (`key`, `mlDsaKey`), its trusted comment names `name` at `version`, and
+ * `file`, saved at `saved`, has the BLAKE3 hash BLAKE3SUMS lists for it.
  */
 export async function checkRelease(
-  { sums, signature, saved, file, name, version, key }: {
+  { sums, signature, saved, file, name, version, key, mlDsaKey }: {
     sums: string
     signature: string
     saved: string
@@ -200,23 +305,28 @@ export async function checkRelease(
     name: string
     version: string
     key: string
+    mlDsaKey: string
   },
 ): Promise<void> {
-  const verified = await new Deno.Command("minisign", {
-    args: ["-V", "-Q", "-P", key, "-m", sums, "-x", signature],
-    stdout: "piped",
-    stderr: "piped",
-  }).output()
-  if (verified.code !== 0) {
+  const sumsBytes = await Deno.readFile(sums)
+  const signatureText = await Deno.readTextFile(signature)
+  let rawComment: string
+  try {
+    rawComment = await verifyHybridSignature({
+      label: "pahkat attestation v1",
+      document: sumsBytes,
+      signature: signatureText,
+      minisignKey: key,
+      mlDsaKey,
+    })
+  } catch (e) {
     throw new Error(
       `The signature over ${name} ${version}'s BLAKE3SUMS does not verify against the CI key: ${
-        new TextDecoder().decode(verified.stderr).trim()
+        e instanceof Error ? e.message : String(e)
       }`,
     )
   }
-  const comment = commentFields(
-    new TextDecoder().decode(verified.stdout).trim(),
-  )
+  const comment = commentFields(rawComment)
   if (comment.get("package") !== name || comment.get("version") !== version) {
     throw new Error(
       `${name} ${version}'s BLAKE3SUMS is signed for ${
@@ -224,7 +334,7 @@ export async function checkRelease(
       } ${comment.get("version")}`,
     )
   }
-  const listed = (await Deno.readTextFile(sums)).split("\n")
+  const listed = new TextDecoder().decode(sumsBytes).split("\n")
     .map((line) => /^([0-9a-f]{64}) {2}(.+)$/.exec(line))
     .find((line) => line?.[2] === file)?.[1]
   const hash = await blake3Hash(saved)

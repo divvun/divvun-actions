@@ -8,7 +8,7 @@ import * as builder from "~/builder.ts"
 import { ExpectedError } from "~/util/error.ts"
 import { ghWithRetry } from "~/util/github.ts"
 import { globFiles } from "~/util/glob.ts"
-import { checkRelease, createSignedChecksums, release } from "~/util/hash.ts"
+import { checkRelease } from "~/util/hash.ts"
 import logger from "~/util/log.ts"
 import {
   pahkatArtifactName,
@@ -39,16 +39,19 @@ export type PahkatPublisher =
   | { module: RegistryModule; namespace: string }
 
 /**
- * The CI key the server's key list names, which signs every release's
- * BLAKE3SUMS, the CLI's too. A CLI fetched from the server runs only once
- * its release verifies against it.
+ * The CI key pair the server's key list names (`pahkat-ci-key` and
+ * `pahkat-ci-key-ml-dsa`), which signs every release's BLAKE3SUMS, the CLI's
+ * too. A CLI fetched from the server runs only once both halves of its
+ * release signature verify against it.
  */
-const PAHKAT_CI_KEY = "RWQkp7YVzweZBSfw15ZgnFk5JC2XL7RpuRMf+Py/i+THc1JMVpUzBR3r"
+const PAHKAT_CI_KEY = "RWSx3gEFCowoe0vISzJJ0bEMc+4eQJuYzv02FWCzHtimyiMkJHdDeIwJ"
+const PAHKAT_CI_ML_DSA_KEY =
+  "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"
 
 let fetched: Promise<string> | undefined
 
 /** The pahkat CLI, fetched from the server once per process. */
-function pahkatCli(): Promise<string> {
+export function pahkatCli(): Promise<string> {
   fetched ??= fetchCli()
   return fetched
 }
@@ -114,6 +117,7 @@ async function fetchCli(): Promise<string> {
     name,
     version,
     key: PAHKAT_CI_KEY,
+    mlDsaKey: PAHKAT_CI_ML_DSA_KEY,
   })
 
   const root = path.join(dir, "root")
@@ -457,22 +461,51 @@ export async function publishRelease(pahkat: PahkatRelease): Promise<void> {
   await Deno.writeTextFile(path.join(dir.path, METADATA), metadata)
   logger.info(`${name} ${pahkat.version}, ${METADATA}:\n${metadata}`)
 
-  await createSignedChecksums(
-    [...artifacts.keys(), METADATA],
-    await builder.ciKey(),
-    release(builder.env, {
-      tag: pahkat.tag,
-      version: pahkat.version,
-      package: name,
-    }),
-    dir.path,
-  )
+  const commit = builder.env.commit
+  if (commit == null) {
+    throw new Error("BUILDKITE_COMMIT is not set")
+  }
+  const cli = pahkat.cli ?? await pahkatCli()
+  const key = await builder.ciKey()
+  const { code, stdout } = await new Deno.Command(cli, {
+    args: [
+      "attest",
+      dir.path,
+      "--package",
+      name,
+      "--version",
+      pahkat.version,
+      "--repo",
+      builder.env.repoPath,
+      "--tag",
+      pahkat.tag,
+      "--commit",
+      commit,
+      "--transit-key",
+      key.name,
+      "--json",
+    ],
+    env: {
+      PAHKAT_OPENBAO_ADDR: key.addr,
+      PAHKAT_OPENBAO_TOKEN: key.token,
+    },
+    stdout: "piped",
+    stderr: "inherit",
+  }).output()
+  const attested = outcome(stdout)
+  if (code !== 0) {
+    throw ExpectedError.create(
+      `pahkat attest refused ${name} ${pahkat.version}: ${
+        attested.reason ?? `it exited with ${code}`
+      }`,
+    )
+  }
 
   await upload(
     dir.path,
     `${name} ${pahkat.version}`,
     { repository: PAHKAT_REPOSITORY },
-    pahkat.cli,
+    cli,
   )
 }
 
@@ -520,11 +553,13 @@ export async function publishRegistryPackage(
       pkg.tag,
       "--commit",
       commit,
+      "--transit-key",
+      key.name,
       "--json",
     ],
     env: {
-      PAHKAT_ATTEST_KEY: key.secretKey,
-      PAHKAT_ATTEST_KEY_PASSWORD: key.password,
+      PAHKAT_OPENBAO_ADDR: key.addr,
+      PAHKAT_OPENBAO_TOKEN: key.token,
     },
     stdout: "piped",
     stderr: "inherit",

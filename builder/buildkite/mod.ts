@@ -202,44 +202,31 @@ function vault(): Promise<OpenBao> {
   return vaultLogin
 }
 
-const redactedCiKeys = new Map<string, CiKey>()
+const redactedTokens = new Set<string>()
 
 /**
- * A CI key of the Pahkat server: by default the Pahkat module's, which
- * signs every release's BLAKE3SUMS, or a registry module's own, which only
- * that module's key list names. Its secret half and its password are
- * separate entries, ci/<module>-ci-key and ci/<module>-ci-key-password, so
- * a leak of one is not enough to sign.
+ * The OpenBao transit CI key pair for `module`: by default the Pahkat
+ * module's (`pahkat-ci-key` and `pahkat-ci-key-ml-dsa`), which signs every
+ * release's BLAKE3SUMS, or a registry module's own, which only that
+ * module's key list names. Neither secret half ever leaves OpenBao;
+ * `pahkat attest --transit-key` signs through them with this login's token.
  */
 export async function ciKey(
   module: "pahkat" | RegistryModule = "pahkat",
 ): Promise<CiKey> {
   requireTrustedReleaseContext(env, "sign with the CI key")
 
-  const cached = redactedCiKeys.get(module)
-  if (cached != null) {
-    return cached
-  }
-
   const client = await vault()
-  const { secretKey } = await client.entry(`${module}-ci-key`)
-  const { password } = await client.entry(`${module}-ci-key-password`)
-  if (!secretKey || !password) {
-    throw new Error(`OpenBao's entries for the ${module} CI key are incomplete`)
+  if (!redactedTokens.has(client.token)) {
+    await redactSecret(client.token)
+    redactedTokens.add(client.token)
   }
 
-  // Line by line, as the redactor takes one value at a time; the key file's
-  // fixed first line is not secret, and redacting it would mask it everywhere.
-  for (const line of secretKey.split("\n")) {
-    if (line.trim() !== "" && !line.startsWith("untrusted comment:")) {
-      await redactSecret(line.trim())
-    }
+  return {
+    addr: client.endpoint,
+    token: client.token,
+    name: `${module}-ci-key`,
   }
-  await redactSecret(password)
-
-  const key = { secretKey, password }
-  redactedCiKeys.set(module, key)
-  return key
 }
 
 /**

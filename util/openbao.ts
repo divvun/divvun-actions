@@ -4,6 +4,10 @@ import { decodeBase64 } from "@std/encoding/base64"
 export class OpenBao {
   #client: Client
 
+  /** The OpenBao server URL, such as `https://vault.giellalt.org`. */
+  readonly endpoint: string
+  /** The client token this login carries. */
+  readonly token: string
   /** When the login's token expires, in milliseconds since the epoch. */
   readonly expiresAt: number
 
@@ -40,6 +44,8 @@ export class OpenBao {
   }
 
   constructor(endpoint: string, token: string, expiresAt: number) {
+    this.endpoint = endpoint
+    this.token = token
     this.expiresAt = expiresAt
     this.#client = createClient<Schema>({
       endpoint: `${endpoint}/v1`,

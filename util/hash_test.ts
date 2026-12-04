@@ -1,3 +1,6 @@
+import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js"
+import { encodeBase64 } from "@std/encoding/base64"
+import * as path from "@std/path"
 import {
   deepStrictEqual,
   ok,
@@ -5,14 +8,15 @@ import {
   strictEqual,
   throws,
 } from "node:assert/strict"
-import * as path from "@std/path"
 import {
   blake3Hash,
   checkRelease,
+  type CiKey,
   commentFields,
   createSignedChecksums,
   type Release,
   trustedComment,
+  verifyHybridSignature,
 } from "./hash.ts"
 import { makeTempDir } from "./temp.ts"
 
@@ -26,97 +30,141 @@ const RELEASE: Release = {
   commit: COMMIT,
 }
 
+const TOOL_RELEASE: Release = {
+  repo: "divvun/box",
+  tag: "v0.3.0",
+  version: "0.3.0",
+  commit: COMMIT,
+}
+
+const DUMMY_KEY: CiKey = {
+  addr: "https://vault.test",
+  token: "test-token",
+  name: "pahkat-ci-key",
+}
+
 Deno.test("the trusted comment names the release in quoted Styx", () => {
   strictEqual(
     trustedComment(RELEASE),
     `repo "giellalt/lang-sme", tag "speller-sme/v4.5.2", package "main/speller-sme", version "4.5.2", commit "${COMMIT}"`,
   )
-  const { package: _, ...tool } = RELEASE
   strictEqual(
-    trustedComment({
-      ...tool,
-      repo: "divvun/box",
-      tag: "v0.3.0",
-      version: "0.3.0",
-    }),
+    trustedComment(TOOL_RELEASE),
     `repo "divvun/box", tag "v0.3.0", version "0.3.0", commit "${COMMIT}"`,
   )
   throws(() => trustedComment({ ...RELEASE, tag: 'v1"2' }))
   throws(() => trustedComment({ ...RELEASE, version: "" }))
 })
 
-Deno.test("BLAKE3SUMS takes only bare file names", async () => {
-  const key = { secretKey: "", password: "" }
-  await rejects(createSignedChecksums(["dist/a.tgz"], key, RELEASE))
-  await rejects(createSignedChecksums(["a b.tgz"], key, RELEASE))
-  await rejects(createSignedChecksums(["a.tgz", "a.tgz"], key, RELEASE))
+Deno.test("BLAKE3SUMS takes only bare file names and tool releases", async () => {
+  await rejects(createSignedChecksums([], DUMMY_KEY, TOOL_RELEASE))
+  await rejects(createSignedChecksums(["dist/a.tgz"], DUMMY_KEY, TOOL_RELEASE))
+  await rejects(createSignedChecksums(["a b.tgz"], DUMMY_KEY, TOOL_RELEASE))
+  await rejects(
+    createSignedChecksums(["a.tgz", "a.tgz"], DUMMY_KEY, TOOL_RELEASE),
+  )
+  await rejects(createSignedChecksums(["a.tgz"], DUMMY_KEY, RELEASE))
 })
 
-// Integration test: requires b3sum and minisign on PATH. Uses a disposable key.
-Deno.test("release checksums use portable names, verify with the comment, and detect tampering", async () => {
-  using scratch = await makeTempDir({ prefix: "signed-checksums-test-" })
-  try {
-    const key = path.join(scratch.path, "test.key")
-    const pub = path.join(scratch.path, "test.pub")
-    const password = "test password"
-    const generation = new Deno.Command("minisign", {
-      args: ["-G", "-s", key, "-p", pub],
-      stdin: "piped",
-      stdout: "piped",
-      stderr: "piped",
-    }).spawn()
-    const writer = generation.stdin.getWriter()
-    await writer.write(new TextEncoder().encode(`${password}\n${password}\n`))
-    await writer.close()
-    const generated = await generation.output()
-    strictEqual(generated.code, 0, new TextDecoder().decode(generated.stderr))
-    const artifact = "divvun-wind_x86-64-pc-windows-msvc_0.1.0.exe"
-    await Deno.writeTextFile(
-      path.join(scratch.path, artifact),
-      "test artifact\n",
-    )
-    const { checksumFile, signatureFile } = await createSignedChecksums(
-      [artifact],
-      { secretKey: await Deno.readTextFile(key), password },
-      RELEASE,
-      scratch.path,
-    )
-    strictEqual(checksumFile, path.join(scratch.path, "BLAKE3SUMS"))
-    strictEqual(signatureFile, `${checksumFile}.minisig`)
-    ok(new RegExp(`^[a-f0-9]{64}  ${artifact.replaceAll(".", "\\.")}\\r?\\n$`)
-      .test(await Deno.readTextFile(checksumFile)))
-    const verify = () =>
-      new Deno.Command("minisign", {
-        args: ["-V", "-p", pub, "-m", checksumFile],
-        stdout: "piped",
-        stderr: "piped",
-      }).output()
-    const verified = await verify()
-    strictEqual(verified.code, 0)
-    ok(
-      new TextDecoder().decode(verified.stdout).includes(
-        `Trusted comment: ${trustedComment(RELEASE)}`,
-      ),
-    )
-    const check = () =>
-      new Deno.Command("b3sum", {
-        args: ["--check", "BLAKE3SUMS"],
-        cwd: scratch.path,
-        stdout: "piped",
-        stderr: "piped",
-      }).output()
-    strictEqual((await check()).code, 0)
-    await Deno.writeTextFile(path.join(scratch.path, artifact), "tampered\n")
-    ok((await check()).code !== 0)
-    await Deno.writeTextFile(checksumFile, "tampered\n")
-    ok((await verify()).code !== 0)
-  } finally {
-    ok(
-      path.isAbsolute(scratch.path) &&
-        path.basename(scratch.path).startsWith("signed-checksums-test-"),
-    )
-    await Deno.remove(scratch.path, { recursive: true })
+type VectorCase = {
+  name: string
+  label: "pahkat key list v1" | "pahkat plan v1" | "pahkat attestation v1"
+  document: string
+  signature: string
+  valid: boolean
+}
+
+type Vectors = {
+  minisign_public_key: string
+  ml_dsa_public_key: string
+  cases: VectorCase[]
+}
+
+Deno.test("verifyHybridSignature matches pahkat-protocol's test vectors", async () => {
+  const vectors = JSON.parse(
+    await Deno.readTextFile(
+      new URL("./testdata/signatures.json", import.meta.url),
+    ),
+  ) as Vectors
+  const encoder = new TextEncoder()
+  for (const c of vectors.cases) {
+    const check = verifyHybridSignature({
+      label: c.label,
+      document: encoder.encode(c.document),
+      signature: c.signature,
+      minisignKey: vectors.minisign_public_key,
+      mlDsaKey: vectors.ml_dsa_public_key,
+    })
+    if (c.valid) {
+      const comment = await check
+      ok(comment.length > 0, `${c.name}: expected a trusted comment`)
+    } else {
+      await rejects(check, `${c.name}: expected invalid vector to be refused`)
+    }
   }
+})
+
+Deno.test("createSignedChecksums stages only named files and passes transit args to pahkat attest", async () => {
+  using scratch = await makeTempDir({ prefix: "signed-checksums-test-" })
+  const artifact = "box_0.3.0_linux_x86_64.tgz"
+  await Deno.writeTextFile(path.join(scratch.path, artifact), "artifact\n")
+  await Deno.writeTextFile(
+    path.join(scratch.path, "extra-file.txt"),
+    "must not be staged\n",
+  )
+
+  const recordPath = path.join(scratch.path, "recorded.json")
+  const stubPath = path.join(scratch.path, "fake-pahkat")
+  await Deno.writeTextFile(
+    stubPath,
+    `#!/usr/bin/env bash
+set -euo pipefail
+dir="$2"
+ls -1 "$dir" > "${recordPath}.files"
+printf '%s\\n' "$@" > "${recordPath}.args"
+printf '%s\\n%s\\n' "$PAHKAT_OPENBAO_ADDR" "$PAHKAT_OPENBAO_TOKEN" > "${recordPath}.env"
+printf '0000000000000000000000000000000000000000000000000000000000000000  %s\\n' "${artifact}" > "$dir/BLAKE3SUMS"
+printf 'sig\\n' > "$dir/BLAKE3SUMS.minisig"
+printf '{"outcome":"attested"}\\n'
+`,
+  )
+  await Deno.chmod(stubPath, 0o755)
+
+  const { checksumFile, signatureFile } = await createSignedChecksums(
+    [artifact],
+    DUMMY_KEY,
+    TOOL_RELEASE,
+    scratch.path,
+    stubPath,
+  )
+  strictEqual(checksumFile, path.join(scratch.path, "BLAKE3SUMS"))
+  strictEqual(signatureFile, path.join(scratch.path, "BLAKE3SUMS.minisig"))
+  strictEqual(
+    (await Deno.readTextFile(`${recordPath}.files`)).trim(),
+    artifact,
+  )
+  deepStrictEqual(
+    (await Deno.readTextFile(`${recordPath}.env`)).trim().split("\n"),
+    [DUMMY_KEY.addr, DUMMY_KEY.token],
+  )
+  const args = (await Deno.readTextFile(`${recordPath}.args`)).trim().split(
+    "\n",
+  )
+  strictEqual(args[0], "attest")
+  deepStrictEqual(args.slice(2), [
+    "--tool",
+    "--version",
+    TOOL_RELEASE.version,
+    "--repo",
+    TOOL_RELEASE.repo,
+    "--tag",
+    TOOL_RELEASE.tag,
+    "--commit",
+    TOOL_RELEASE.commit,
+    "--transit-key",
+    DUMMY_KEY.name,
+    "--json",
+  ])
 })
 
 async function run(command: string, args: string[], cwd: string) {
@@ -134,17 +182,20 @@ async function run(command: string, args: string[], cwd: string) {
   }
 }
 
-/** A key, and a release of main/pahkat 3.0.0 holding one box signed with it. */
+/** A hybrid pair, and a release of main/pahkat 3.0.0 signed with both halves. */
 async function signed(dir: string) {
   await run("minisign", ["-G", "-W", "-p", "ci.pub", "-s", "ci.key"], dir)
   const key = (await Deno.readTextFile(path.join(dir, "ci.pub")))
     .trim().split("\n")[1]
+  const mlDsa = ml_dsa87.keygen()
+  const mlDsaKey = encodeBase64(mlDsa.publicKey)
   const file = "pahkat_3.0.0_linux_x86_64.pkt.box"
   const saved = path.join(dir, "pahkat.pkt.box")
   await Deno.writeTextFile(saved, "the CLI")
   const hash = await blake3Hash(saved)
   const sums = path.join(dir, "BLAKE3SUMS")
-  await Deno.writeTextFile(sums, `${hash}  ${file}\n`)
+  const sumsText = `${hash}  ${file}\n`
+  await Deno.writeTextFile(sums, sumsText)
   const comment = trustedComment({
     repo: "divvun/pahkat-next",
     tag: "dev-latest",
@@ -161,18 +212,29 @@ async function signed(dir: string) {
     "-t",
     comment,
   ], dir)
+  const minisignText = await Deno.readTextFile(`${sums}.minisig`)
+  const message = new TextEncoder().encode(
+    `pahkat attestation v1\n${comment}\n${sumsText}`,
+  )
+  const mlDsaSig = encodeBase64(ml_dsa87.sign(message, mlDsa.secretKey))
+  const hybridText =
+    `${minisignText}untrusted comment: ML-DSA-87 signature\n${mlDsaSig}\n`
+  await Deno.writeTextFile(`${sums}.minisig`, hybridText)
   return {
     sums,
     signature: `${sums}.minisig`,
+    minisignOnly: minisignText,
+    hybridText,
     saved,
     file,
     name: "main/pahkat",
     version: "3.0.0",
     key,
+    mlDsaKey,
   }
 }
 
-Deno.test("a fetched release runs only when its attestation holds", async () => {
+Deno.test("a fetched release runs only when both halves of its attestation hold", async () => {
   using dir = await makeTempDir()
   const release = await signed(dir.path)
   await checkRelease(release)
@@ -192,6 +254,20 @@ Deno.test("a fetched release runs only when its attestation holds", async () => 
       key: "RWQkp7YVzweZBSfw15ZgnFk5JC2XL7RpuRMf+Py/i+THc1JMVpUzBR3r",
     }),
     /does not verify/,
+  )
+  await rejects(
+    checkRelease({
+      ...release,
+      mlDsaKey: encodeBase64(ml_dsa87.keygen().publicKey),
+    }),
+    /ML-DSA-87 half does not verify/,
+  )
+
+  const alone = path.join(dir.path, "alone.minisig")
+  await Deno.writeTextFile(alone, release.minisignOnly)
+  await rejects(
+    checkRelease({ ...release, signature: alone }),
+    /missing ML-DSA-87 half/,
   )
 
   await Deno.writeTextFile(release.saved, "another CLI")

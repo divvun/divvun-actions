@@ -38,6 +38,7 @@
   },
   "imports": {
     "@divvun/iso639": "npm:@divvun/iso639@^0.1.0",
+    "@noble/post-quantum": "npm:@noble/post-quantum@^0.7.1",
     "@openbao/api": "jsr:@openbao/api@^0.0.3",
     "@optique/core": "jsr:@optique/core@^1.3.7",
     "@optique/run": "jsr:@optique/run@^1.3.7",
