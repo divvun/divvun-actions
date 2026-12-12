@@ -5,7 +5,10 @@ import type {
   Step,
 } from "~/builder/pipeline.ts"
 import type { Env } from "~/util/env.ts"
-import { isTrustedReleaseContext } from "~/util/trusted_context.ts"
+import {
+  isTrustedReleaseContext,
+  untrustedReason,
+} from "~/util/trusted_context.ts"
 
 const SECRET_REQUIRED_ACTIONS = new Set([
   "divvun-keyboard-ios",
@@ -106,9 +109,14 @@ function rewriteDependencies(
 function secureStep(
   step: Step,
   removed: Map<string, DependsOn>,
+  omitted: string[],
+  branch: string | undefined,
+  group?: string,
 ): Step | null {
   if ("group" in step) {
-    const steps = step.steps.map((child) => secureStep(child, removed)).filter(
+    const steps = step.steps.map((child) =>
+      secureStep(child, removed, omitted, branch, step.group ?? group)
+    ).filter(
       (value): value is Step => value != null,
     )
     if (steps.length === 0) return null
@@ -125,7 +133,12 @@ function secureStep(
   if ("command" in step) {
     const command = step.command
     const commands = typeof command === "string" ? [command] : command ?? []
-    if (commands.some(commandRequiresTrustedContext)) return null
+    if (commands.some(commandRequiresTrustedContext)) {
+      if (runsOnBranch(step.branches, branch)) {
+        omitted.push(describeStep(step, commands, group))
+      }
+      return null
+    }
     const secured: CommandStep = {
       ...step,
     }
@@ -153,14 +166,18 @@ export function securePipelineForContext(
     Env,
     "branch" | "tag" | "pullRequest" | "repoHost" | "repoPath"
   >,
+  omitted: string[] = [],
 ): BuildkitePipeline {
   if (isTrustedReleaseContext(env)) return pipeline
 
   const removed = new Map<string, DependsOn>()
   collectRemovedDependencies(pipeline.steps, removed)
-  const steps = pipeline.steps.map((step) => secureStep(step, removed)).filter(
-    (value): value is Step => value != null,
+  const steps = pipeline.steps.map((step) =>
+    secureStep(step, removed, omitted, env.branch)
   )
+    .filter(
+      (value): value is Step => value != null,
+    )
 
   return {
     ...pipeline,
@@ -171,4 +188,78 @@ export function securePipelineForContext(
       agents: { queue: "linux" },
     }],
   }
+}
+
+/** A step as its build page shows it: its group, then its label, key or
+ * first command. */
+function describeStep(
+  step: CommandStep,
+  commands: string[],
+  group?: string,
+): string {
+  const name = step.label ?? step.key ?? commands[0] ?? "a step"
+  return group ? `${group} › ${name}` : name
+}
+
+/**
+ * The annotation for a build whose privileged steps
+ * `securePipelineForContext` left out, so they never vanish without a word:
+ * a warning when no build of the repository could keep them, which needs
+ * registering, and otherwise a note.
+ */
+export function omittedStepsNotice(
+  omitted: string[],
+  env: Pick<
+    Env,
+    "branch" | "tag" | "pullRequest" | "repoHost" | "repoPath"
+  >,
+): { style: "warning" | "info"; body: string } | null {
+  if (omitted.length === 0) return null
+  const { reason, misconfigured } = untrustedReason(env)
+  const lines = [
+    `**${omitted.length} privileged step${
+      omitted.length === 1 ? " was" : "s were"
+    } left out of this build** because ${reason}. Signing, publishing, ` +
+    "deploying and anything that needs CI's secrets run only in trusted builds.",
+    "",
+    ...omitted.map((name) => `- ${name}`),
+  ]
+  if (misconfigured) {
+    lines.push(
+      "",
+      "To keep them, add the repository to `util/trusted_context.ts` in " +
+        "divvun-actions and its pipeline to `deploy/openbao.sh`, then have " +
+        "an OpenBao admin run that script.",
+    )
+  }
+  return { style: misconfigured ? "warning" : "info", body: lines.join("\n") }
+}
+
+/**
+ * Whether Buildkite would run a step with this `branches` filter on `branch`:
+ * patterns, space-separated or listed, where `*` matches anything and a
+ * leading `!` excludes. A step its filter skips anyway is not worth a notice.
+ */
+function runsOnBranch(
+  filter: string | string[] | undefined,
+  branch: string | undefined,
+): boolean {
+  const patterns = (Array.isArray(filter) ? filter : [filter ?? ""])
+    .flatMap((entry) => entry.trim().split(/\s+/))
+    .filter((pattern) => pattern !== "")
+  if (patterns.length === 0) return true
+  if (branch == null) return false
+  const matches = (pattern: string) =>
+    new RegExp(
+      `^${
+        pattern.split("*").map((part) =>
+          part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+        ).join(".*")
+      }$`,
+    ).test(branch)
+  const included = patterns.filter((pattern) => !pattern.startsWith("!"))
+  const excluded = patterns.filter((pattern) => pattern.startsWith("!"))
+    .map((pattern) => pattern.slice(1))
+  return (included.length === 0 || included.some(matches)) &&
+    !excluded.some(matches)
 }

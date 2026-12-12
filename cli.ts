@@ -220,6 +220,7 @@ import type { InstallerKind } from "./actions/keyboard/build/mod.ts"
 import type { ProofingTarget } from "./actions/proofing/bundle.ts"
 import {
   isPrivilegedPipelineAction,
+  omittedStepsNotice,
   securePipelineForContext,
 } from "./util/privileged_action.ts"
 import { requireTrustedReleaseContext } from "./util/trusted_context.ts"
@@ -654,18 +655,42 @@ export function repositoryPipeline(
       ?.[1]
 }
 
-export async function createCiPipeline(): Promise<BuildkitePipeline> {
+export async function createCiPipeline(
+  omitted: string[] = [],
+): Promise<BuildkitePipeline> {
   const pipeline = repositoryPipeline(builder.env.repoName)
   if (pipeline == null) {
     throw new Error(`Unknown repo: ${builder.env.repoName}`)
   }
-  return securePipelineForContext(await pipeline(), builder.env)
+  return securePipelineForContext(await pipeline(), builder.env, omitted)
+}
+
+/** Say on the build's page which privileged steps were left out, and why.
+ * The pipeline goes up regardless: a notice that fails only logs. */
+async function annotateOmittedSteps(omitted: string[]) {
+  const notice = omittedStepsNotice(omitted, builder.env)
+  if (notice == null) return
+  logger.warning(notice.body)
+  try {
+    await builder.exec("buildkite-agent", [
+      "annotate",
+      "--style",
+      notice.style,
+      "--context",
+      "privileged-steps-omitted",
+      notice.body,
+    ])
+  } catch (error) {
+    logger.warning(`Could not annotate the omitted steps: ${error}`)
+  }
 }
 
 async function runCi() {
   logger.info("Running CI")
   await logJobEnvironment()
-  const pipeline = await createCiPipeline()
+  const omitted: string[] = []
+  const pipeline = await createCiPipeline(omitted)
+  await annotateOmittedSteps(omitted)
   pipeline.env = {
     ...pipeline.env,
     [BUILD_TIMESTAMP]: builder.env.buildTimestamp,

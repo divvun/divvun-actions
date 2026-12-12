@@ -122,10 +122,56 @@ export function isTrustedReleaseContext(env: TrustEnv): boolean {
   const repoName = nameParts.at(-1)
   if (!repoName || !isTrustedRepository(owner, repoName)) return false
 
-  const branches = repoName === "kbdgen" || repoName === "kbdi"
+  return isTrustedTag(env) || isTrustedBranch(env, releaseBranches(repoName))
+}
+
+function releaseBranches(repoName: string): string[] {
+  return repoName === "kbdgen" || repoName === "kbdi"
     ? ["main", "v4"]
     : ["main"]
-  return isTrustedTag(env) || isTrustedBranch(env, branches)
+}
+
+/**
+ * Why a build that `isTrustedReleaseContext` refuses is not trusted, in words
+ * for the build's own page. `misconfigured` is true when no build of the
+ * repository can be trusted, which is a missing registration rather than an
+ * expected refusal.
+ */
+export function untrustedReason(
+  env: TrustEnv,
+): { reason: string; misconfigured: boolean } {
+  if (env.repoHost !== "github.com" || !env.repoPath.includes("/")) {
+    return {
+      reason:
+        `it builds ${env.repoHost}/${env.repoPath}, not a GitHub repository`,
+      misconfigured: true,
+    }
+  }
+  const [owner, ...nameParts] = env.repoPath.toLowerCase().split("/")
+  const repoName = nameParts.at(-1) ?? ""
+  if (!isTrustedRepository(owner, repoName)) {
+    return {
+      reason:
+        `${owner}/${repoName} is not one of the repositories divvun-actions trusts`,
+      misconfigured: true,
+    }
+  }
+  if (isPullRequest(env)) {
+    return { reason: "it builds a pull request", misconfigured: false }
+  }
+  if (env.tag) {
+    return {
+      reason: `its tag \`${env.tag}\` is not a release tag`,
+      misconfigured: false,
+    }
+  }
+  const branches = releaseBranches(repoName).map((b) => `\`${b}\``)
+  return {
+    reason: `it builds the branch \`${env.branch ?? ""}\`, not ${
+      branches.join(" or ")
+    }`,
+    misconfigured: false,
+  }
 }
 
 export function requireTrustedReleaseContext(

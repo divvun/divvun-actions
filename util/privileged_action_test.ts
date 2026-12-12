@@ -4,6 +4,7 @@ import type { Env } from "~/util/env.ts"
 import {
   commandRequiresTrustedContext,
   isPrivilegedPipelineAction,
+  omittedStepsNotice,
   securePipelineForContext,
 } from "~/util/privileged_action.ts"
 
@@ -82,4 +83,71 @@ Deno.test("untrusted pipelines retain builds and tests but omit privileged group
     securePipelineForContext(pipeline, { ...env, pullRequest: "false" }),
     pipeline,
   )
+})
+
+Deno.test("an untrusted build names the privileged steps it left out, and why", () => {
+  const pipeline: BuildkitePipeline = {
+    steps: [
+      { key: "build", label: "Build", command: "cargo build" },
+      {
+        group: "box macos",
+        steps: [{
+          key: "sign",
+          label: "Sign",
+          command: "divvun-actions sign box",
+        }],
+      },
+      { key: "deploy", command: "divvun-actions run box-publish" },
+      {
+        key: "release-only",
+        branches: ["release/*", "!release/old"],
+        command: "divvun-actions run box-publish",
+      },
+    ],
+  }
+
+  const omitted: string[] = []
+  securePipelineForContext(pipeline, env, omitted)
+  deepStrictEqual(omitted, ["box macos › Sign", "deploy"])
+
+  const pullRequest = omittedStepsNotice(omitted, env)
+  equal(pullRequest?.style, "info")
+  ok(pullRequest?.body.includes("because it builds a pull request"))
+  ok(pullRequest?.body.includes("- box macos › Sign\n- deploy"))
+
+  const branch = omittedStepsNotice(omitted, {
+    ...env,
+    pullRequest: "false",
+    branch: "feature",
+  })
+  ok(branch?.body.includes("it builds the branch `feature`, not `main`"))
+
+  for (
+    const [releaseBranch, expected] of [
+      ["release/new", ["box macos › Sign", "deploy", "release-only"]],
+      ["release/old", ["box macos › Sign", "deploy"]],
+    ] as const
+  ) {
+    const onRelease: string[] = []
+    securePipelineForContext(
+      pipeline,
+      { ...env, branch: releaseBranch },
+      onRelease,
+    )
+    deepStrictEqual(onRelease, expected)
+  }
+
+  const unlisted = omittedStepsNotice(omitted, {
+    ...env,
+    pullRequest: "false",
+    repoPath: "divvun/unlisted",
+  })
+  equal(unlisted?.style, "warning")
+  ok(unlisted?.body.includes("divvun/unlisted is not one of the repositories"))
+  ok(unlisted?.body.includes("deploy/openbao.sh"))
+
+  const trusted: string[] = []
+  securePipelineForContext(pipeline, { ...env, pullRequest: "false" }, trusted)
+  deepStrictEqual(trusted, [])
+  equal(omittedStepsNotice(trusted, env), null)
 })
