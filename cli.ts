@@ -224,6 +224,7 @@ import {
   securePipelineForContext,
 } from "./util/privileged_action.ts"
 import { requireTrustedReleaseContext } from "./util/trusted_context.ts"
+import { failWindowsStepsOnError } from "./util/windows_steps.ts"
 
 /** One `divvun-actions run` action, as its command line parsed. */
 type Action = {
@@ -689,7 +690,7 @@ async function runCi() {
   logger.info("Running CI")
   await logJobEnvironment()
   const omitted: string[] = []
-  const pipeline = await createCiPipeline(omitted)
+  const pipeline = failWindowsStepsOnError(await createCiPipeline(omitted))
   await annotateOmittedSteps(omitted)
   pipeline.env = {
     ...pipeline.env,

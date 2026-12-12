@@ -140,11 +140,9 @@ function cliBuildStep(
         label: "Build",
         agents: { queue: "windows" },
         command: [
-          // PowerShell runs on past a failed native command: without the
-          // exit, a failed build uploads nothing and the step still passes.
           `msvc-env ${
             msvcEnvCmd(arch)
-          } | Invoke-Expression; rustup target add ${arch}; ${build}; if ($$LASTEXITCODE -ne 0) { exit $$LASTEXITCODE }`,
+          } | Invoke-Expression; rustup target add ${arch}; ${build}`,
           upload,
         ],
         plugins: [cachePlugin(arch)],
