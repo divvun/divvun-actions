@@ -144,7 +144,7 @@ function cliBuildStep(
           // exit, a failed build uploads nothing and the step still passes.
           `msvc-env ${
             msvcEnvCmd(arch)
-          } | Invoke-Expression; ${build}; if ($$LASTEXITCODE -ne 0) { exit $$LASTEXITCODE }`,
+          } | Invoke-Expression; rustup target add ${arch}; ${build}; if ($$LASTEXITCODE -ne 0) { exit $$LASTEXITCODE }`,
           upload,
         ],
         plugins: [cachePlugin(arch)],
