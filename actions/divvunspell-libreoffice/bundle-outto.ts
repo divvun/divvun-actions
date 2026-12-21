@@ -17,7 +17,6 @@ import macosSign from "~/services/macos-codesign.ts"
 import * as target from "~/target.ts"
 import { makeTempDir } from "~/util/temp.ts"
 import { OuttoBuilder, type OuttoPlatform } from "~/util/outto.ts"
-import logger from "~/util/log.ts"
 
 const SCRIPTS_DIR = path.join(
   target.projectPath,
@@ -45,7 +44,6 @@ export type BundleOuttoProps = {
 
 export type BundleOuttoResult = {
   payloadPath: string
-  unsigned: boolean
 }
 
 export async function bundleLibreOfficeOutto(
@@ -111,33 +109,16 @@ async function bundleWindows(
 
   const signCommand = `${target.projectPath}\\bin\\divvun-actions.bat sign`
 
-  try {
-    return mapResult(
-      await makeOuttoInstaller({
-        configPath,
-        sourceDir: stage.path,
-        outputPath: props.outputPath,
-        target: "windows",
-        signCommand,
-      }),
-    )
-  } catch (err) {
-    logger.warning(
-      `outto build with signing failed: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    )
-    logger.warning("Retrying without signing...")
-    const unsignedOut = props.outputPath.replace(/\.exe$/, ".UNSIGNED.exe")
-    return mapResult(
-      await makeOuttoInstaller({
-        configPath,
-        sourceDir: stage.path,
-        outputPath: unsignedOut,
-        target: "windows",
-      }),
-    )
-  }
+  // A signing failure fails the build: an unsigned installer must not be
+  // published, so an unsigned fallback would only hide the error.
+  const result = await makeOuttoInstaller({
+    configPath,
+    sourceDir: stage.path,
+    outputPath: props.outputPath,
+    target: "windows",
+    signCommand,
+  })
+  return { payloadPath: result.path }
 }
 
 // ── macOS ──────────────────────────────────────────────────────────────────
@@ -197,11 +178,5 @@ async function bundleMacOS(
   // Notarise + staple the resulting .app.
   await macosSign(result.path)
 
-  return { payloadPath: result.path, unsigned: false }
-}
-
-function mapResult(
-  r: { path: string; unsigned: boolean },
-): BundleOuttoResult {
-  return { payloadPath: r.path, unsigned: r.unsigned }
+  return { payloadPath: result.path }
 }

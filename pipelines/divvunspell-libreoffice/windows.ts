@@ -93,17 +93,7 @@ export async function runLibreOfficeExtensionWindowsInstaller(
       oxtregPath: oxtregPath!,
       outputPath,
     })
-    if (result.unsigned) {
-      // outto's fallback writes *.UNSIGNED.exe; rename to the canonical name
-      // so the publish step's artifact list doesn't need to know about the
-      // sign-failure path.
-      logger.warning(
-        `outto produced an UNSIGNED installer at ${result.payloadPath} — signing failed and was bypassed; renaming to ${installerName} for upload`,
-      )
-      await Deno.rename(result.payloadPath, outputPath)
-    } else {
-      logger.info(`outto produced ${result.payloadPath}`)
-    }
+    logger.info(`outto produced ${result.payloadPath}`)
   })
 
   await builder.group("Uploading installer", async () => {
