@@ -24,7 +24,13 @@ const MAIN_TARGETS = [
   "x86_64-unknown-linux-gnu",
   "x86_64-pc-windows-msvc",
   "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
 ]
+
+// The macOS that everything built for macOS runs on, LibreOffice's own minimum,
+// as its extension links the library. Without it the C libraries inside are
+// built for the build agent's macOS and later.
+const MACOS_ENV = { MACOSX_DEPLOYMENT_TARGET: "11.0" }
 
 // CLI release targets.
 //
@@ -38,13 +44,17 @@ const CLI_RELEASE_TARGETS = [
   "x86_64-unknown-linux-musl",
   "x86_64-unknown-linux-gnu",
   "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
 ]
 
 // Library release targets. Each artifact contains both the cdylib
 // (.dylib/.so/.dll) and the staticlib (.a/.lib) for the target — consumers
-// pick whichever they need.
+// pick whichever they need. One for each kind of Mac, like every other target,
+// rather than one for both: each is hundreds of megabytes, and what runs on both
+// is made by joining the two with `lipo`.
 const LIB_RELEASE_TARGETS = [
   "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
   "x86_64-pc-windows-msvc",
   "x86_64-unknown-linux-gnu",
 ]
@@ -112,7 +122,9 @@ export async function pipelineDivvunRuntime() {
       buildSteps.push(command({
         label: `${target} - Build`,
         key: `cli-build-${target}`,
+        env: MACOS_ENV,
         command: [
+          `rustup target add ${target}`,
           `./x build --target ${target}`,
           `mv ${targetFile} ./divvun-runtime-unsigned-${target}`,
           `buildkite-agent artifact upload divvun-runtime-unsigned-${target}`,
@@ -168,7 +180,7 @@ export async function pipelineDivvunRuntime() {
     }
   }
 
-  // Library builds — always run for all five lib targets so failures are
+  // Library builds — always run for every lib target so failures are
   // surfaced on every build. Each archive lays out lib/ (cdylib + staticlib)
   // and include/ (headers) so consumers can drop the contents straight into a
   // sysroot-style prefix.
@@ -182,7 +194,9 @@ export async function pipelineDivvunRuntime() {
       libBuildSteps.push(command({
         label: `lib-build-${target}`,
         key: `lib-build-${target}`,
+        env: MACOS_ENV,
         command: [
+          `rustup target add ${target}`,
           `./x build-lib --target ${target}`,
           `mkdir -p ${stageDir}/lib ${stageDir}/include`,
           `cp target/${target}/release/libdivvun_runtime.dylib ${stageDir}/lib/`,
