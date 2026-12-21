@@ -133,6 +133,7 @@ import {
 } from "./pipelines/pahkat-mobile.ts"
 import {
   DIVVUN_WORKER_GRAMMAR,
+  DIVVUN_WORKER_PROOFING,
   DIVVUN_WORKER_SPELLER,
   pipelineWorkerCd,
   runWorkerCdBumpManifest,
@@ -506,7 +507,11 @@ const serviceActions: ActionParser[] = [
   action("blobby-deploy", runBlobbyDeploy),
   action("blobby-bump-manifest", runBlobbyBumpManifest),
   action("blobby-publish", runBlobbyPublish),
-  ...[DIVVUN_WORKER_GRAMMAR, DIVVUN_WORKER_SPELLER].flatMap((worker) => [
+  ...[
+    DIVVUN_WORKER_GRAMMAR,
+    DIVVUN_WORKER_PROOFING,
+    DIVVUN_WORKER_SPELLER,
+  ].flatMap((worker) => [
     action(`${worker.name}-deploy`, () => runWorkerCdDeploy(worker)),
     action(
       `${worker.name}-bump-manifest`,
@@ -647,6 +652,7 @@ const REPOSITORY_PIPELINES = new Map<string, PipelineFactory>([
   ["blobby", pipelineBlobby],
   ["frakt", pipelineFrakt],
   ["divvun-worker-grammar", () => pipelineWorkerCd(DIVVUN_WORKER_GRAMMAR)],
+  ["divvun-worker-proofing", () => pipelineWorkerCd(DIVVUN_WORKER_PROOFING)],
   ["divvun-worker-speller", () => pipelineWorkerCd(DIVVUN_WORKER_SPELLER)],
   ["pahkat", () => {
     if (builder.env.pipelineSlug !== "libpahkat") {

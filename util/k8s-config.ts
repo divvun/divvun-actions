@@ -55,6 +55,19 @@ export type BumpChartImageTagOptions = {
   commitMessage: string
 }
 
+export type PinChartImageDigestOptions = {
+  /** Full image name without tag, e.g. "ghcr.io/divvun/divvun-worker-proofing". */
+  imageName: string
+  /** The pushed image's digest, `sha256:` and 64 hex digits. */
+  digest: string
+  /** Path within the k8s-config repo to the chart's values.yaml. */
+  valuesPath: string
+  /** Top-level image key in the values, e.g. "workerImage" or "image". */
+  imageKey: string
+  /** Commit message for the pin. */
+  commitMessage: string
+}
+
 type UpdateK8sConfigFileOptions = {
   /** Path within the k8s-config repo to edit. */
   path: string
@@ -186,6 +199,16 @@ function kustomizeOverrideImage(override: string): string {
 
 const IMAGE_DIGEST = /^sha256:[0-9a-f]{64}$/
 
+function requireImageDigest(imageName: string, digest: string): void {
+  if (!IMAGE_DIGEST.test(digest)) {
+    throw new Error(
+      `Refusing to pin ${imageName} to ${
+        JSON.stringify(digest)
+      }, which is not a sha256 digest`,
+    )
+  }
+}
+
 function kustomizeOverrides(
   doc: YAML.Document,
   imageName: string,
@@ -218,13 +241,7 @@ export function pinArgoKustomizeImage(
     "imageName" | "digest" | "applicationPath"
   >,
 ): string {
-  if (!IMAGE_DIGEST.test(opts.digest)) {
-    throw new Error(
-      `Refusing to pin ${opts.imageName} to ${
-        JSON.stringify(opts.digest)
-      }, which is not a sha256 digest`,
-    )
-  }
+  requireImageDigest(opts.imageName, opts.digest)
 
   const doc = YAML.parseDocument(source)
   const entries = kustomizeOverrides(doc, opts.imageName, opts.applicationPath)
@@ -283,17 +300,60 @@ export async function bumpChartImageTag(
     commitMessage: opts.commitMessage,
     update(source) {
       const doc = YAML.parseDocument(source)
-      const image = doc.get(opts.imageKey) as YAML.YAMLMap | null
-      if (!image || !YAML.isMap(image)) {
-        throw new Error(`No ${opts.imageKey} map in ${opts.valuesPath}`)
-      }
-      if (image.get("repository") !== opts.imageName) {
-        throw new Error(
-          `Expected ${opts.imageKey}.repository ${opts.imageName} in ${opts.valuesPath}`,
-        )
-      }
-      image.set("tag", opts.tag)
+      chartImage(doc, opts).set("tag", opts.tag)
       return String(doc)
     },
+  })
+}
+
+function chartImage(
+  doc: YAML.Document,
+  opts: Pick<
+    BumpChartImageTagOptions,
+    "imageName" | "valuesPath" | "imageKey"
+  >,
+): YAML.YAMLMap {
+  const image = doc.get(opts.imageKey)
+  if (!YAML.isMap(image)) {
+    throw new Error(`No ${opts.imageKey} map in ${opts.valuesPath}`)
+  }
+  if (image.get("repository") !== opts.imageName) {
+    throw new Error(
+      `Expected ${opts.imageKey}.repository ${opts.imageName} in ${opts.valuesPath}`,
+    )
+  }
+  return image
+}
+
+/**
+ * The chart values `source` with `<imageKey>.digest` set to `digest`. The
+ * key must be there already and `tag` must not: a chart that still deploys
+ * by tag would ignore the digest, and the pin would change nothing.
+ */
+export function pinChartImage(
+  source: string,
+  opts: Omit<PinChartImageDigestOptions, "commitMessage">,
+): string {
+  requireImageDigest(opts.imageName, opts.digest)
+
+  const doc = YAML.parseDocument(source)
+  const image = chartImage(doc, opts)
+  if (!image.has("digest") || image.has("tag")) {
+    throw new Error(
+      `Expected ${opts.imageKey} to have a digest and no tag in ${opts.valuesPath}`,
+    )
+  }
+  image.set("digest", opts.digest)
+  return String(doc)
+}
+
+/** Pin an image by digest in a chart's `values.yaml`. */
+export async function pinChartImageDigest(
+  opts: PinChartImageDigestOptions,
+): Promise<void> {
+  await updateK8sConfigFile({
+    path: opts.valuesPath,
+    commitMessage: opts.commitMessage,
+    update: (source) => pinChartImage(source, opts),
   })
 }

@@ -28,8 +28,8 @@ PIPELINES=(
   'lang-*' 'dict-*' 'keyboard-*' 'shared-*' 'template-*'
   blobby borealium-dot-org cg3-rs divvun-actions divvun-dev-keyboard divvun-keyboard
   divvun-runtime divvun-speech-py divvun-statsd divvun-wind
-  divvun-worker-grammar divvun-worker-speller divvun-worker-tts divvunspell
-  divvunspell-libreoffice
+  divvun-worker-grammar divvun-worker-proofing divvun-worker-speller
+  divvun-worker-tts divvunspell divvunspell-libreoffice
   drb-kicker foma-rs frakt giella-core gut hfst-rs kbdgen kbdi
   kielipankki-donatespeech-app libpahkat macdivvun-service msgrammar outto
   pahkat-next rsigncode teaksta windivvun-service

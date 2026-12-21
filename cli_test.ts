@@ -165,6 +165,8 @@ const GENERATED = [
   ["windivvun-pahkat-publish"],
   ["divvun-worker-grammar-deploy"],
   ["divvun-worker-grammar-bump-manifest"],
+  ["divvun-worker-proofing-deploy"],
+  ["divvun-worker-proofing-bump-manifest"],
   ["divvun-worker-speller-deploy"],
   ["divvun-worker-speller-bump-manifest"],
 ]
