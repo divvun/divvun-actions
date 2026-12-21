@@ -13,6 +13,9 @@ import * as builder from "~/builder.ts"
 // make-oxt-*.{sh,ps1} and src/description.xml live.
 const OXTREG_DIR = "oxtreg"
 
+/** Both kinds of Mac. */
+export const MACOS_TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+
 function builtBinary(target: string, exe: boolean): string {
   const name = exe ? "oxtreg.exe" : "oxtreg"
   return path.resolve(OXTREG_DIR, "target", target, "release", name)
@@ -24,9 +27,8 @@ function builtBinary(target: string, exe: boolean): string {
  * staged binary path.
  */
 export async function buildOxtregMacos(outDir: string): Promise<string> {
-  const targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
   const oxtregDir = path.resolve(OXTREG_DIR)
-  for (const target of targets) {
+  for (const target of MACOS_TARGETS) {
     await builder.exec("rustup", ["target", "add", target])
     await builder.exec("cargo", ["build", "--release", "--target", target], {
       cwd: oxtregDir,
@@ -35,7 +37,7 @@ export async function buildOxtregMacos(outDir: string): Promise<string> {
   const output = path.join(outDir, "oxtreg")
   await builder.exec("lipo", [
     "-create",
-    ...targets.map((t) => builtBinary(t, false)),
+    ...MACOS_TARGETS.map((t) => builtBinary(t, false)),
     "-output",
     output,
   ])

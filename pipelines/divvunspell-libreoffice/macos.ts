@@ -5,31 +5,46 @@ import logger from "~/util/log.ts"
 import { makeTempDir } from "~/util/temp.ts"
 import { resolveExtensionVersion } from "./version.ts"
 import { downloadDivvunRuntimeLib } from "./runtime-dep.ts"
-import { buildOxtregMacos } from "./oxtreg-build.ts"
+import { buildOxtregMacos, MACOS_TARGETS } from "./oxtreg-build.ts"
 
 const OXT_ARTIFACT = "divvunspell-libreoffice-macos.oxt"
 const INSTALLER_ARTIFACT = "divvunspell-libreoffice-macos.app.zip"
 
+// LibreOffice is published for both kinds of Mac, and an extension for macOS
+// as a whole, so the component in the .oxt has to run on both.
 export async function runLibreOfficeExtensionMacosOxt() {
-  const target = "aarch64-apple-darwin"
   using stage = await makeTempDir({ prefix: "divvun-runtime-lib-" })
+  const extracted = (target: string, ...rest: string[]) =>
+    path.join(stage.path, `libdivvun_runtime-${target}`, ...rest)
+  const universal = path.join(stage.path, "universal")
 
-  await builder.group("Downloading divvun-runtime lib", async () => {
-    const archivePath = await downloadDivvunRuntimeLib(target, stage.path)
-    await builder.exec("tar", ["-xJf", archivePath, "-C", stage.path])
+  await builder.group("Downloading divvun-runtime libs", async () => {
+    await Deno.mkdir(universal)
+    for (const target of MACOS_TARGETS) {
+      const download = path.join(stage.path, target)
+      await Deno.mkdir(download)
+      const archivePath = await downloadDivvunRuntimeLib(target, download)
+      await builder.exec("tar", ["-xJf", archivePath, "-C", stage.path])
+    }
+    await builder.exec("lipo", [
+      "-create",
+      ...MACOS_TARGETS.map((t) => extracted(t, "lib", "libdivvun_runtime.a")),
+      "-output",
+      path.join(universal, "libdivvun_runtime.a"),
+    ])
   })
 
-  const extracted = path.join(stage.path, `libdivvun_runtime-${target}`)
-  const fakeRuntimeDir = await buildFakeRuntimeDir(stage.path)
+  const env = {
+    RUNTIME_LIB: universal,
+    RUNTIME_INC: extracted(MACOS_TARGETS[0], "include"),
+  }
+
+  await builder.group("Testing", async () => {
+    await builder.exec("make", ["-C", "native", "test"], { env })
+  })
 
   await builder.group("Building .oxt", async () => {
-    await builder.exec("./make-oxt-macos.sh", [], {
-      env: {
-        DIVVUN_RUNTIME_DIR: fakeRuntimeDir,
-        RUNTIME_LIB: path.join(extracted, "lib"),
-        RUNTIME_INC: path.join(extracted, "include"),
-      },
-    })
+    await builder.exec("./make-oxt-macos.sh", [], { env })
   })
 
   await builder.group("Uploading .oxt", async () => {
@@ -79,16 +94,4 @@ export async function runLibreOfficeExtensionMacosInstaller() {
     ])
     await builder.uploadArtifacts(INSTALLER_ARTIFACT, { cwd: Deno.cwd() })
   })
-}
-
-// The outer make-oxt-*.sh scripts always invoke `$DIVVUN_RUNTIME_DIR/x
-// build-lib` even when RUNTIME_LIB is overridden, so we need a directory with
-// an executable `x` stub that exits 0 to satisfy the script's preflight.
-async function buildFakeRuntimeDir(stageRoot: string): Promise<string> {
-  const dir = path.join(stageRoot, "divvun-runtime-stub")
-  await Deno.mkdir(dir, { recursive: true })
-  const xPath = path.join(dir, "x")
-  await Deno.writeTextFile(xPath, "#!/bin/sh\nexit 0\n")
-  await Deno.chmod(xPath, 0o755)
-  return dir
 }
