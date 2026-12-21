@@ -10,12 +10,17 @@ import { downloadBinary, downloadBinaryCmd } from "~/util/artifact_download.ts"
 import { Tar, versionAsDev, Zip } from "~/util/shared.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
-// outto only ships for desktop. Mach-O embedding requires thin binaries, so
-// no universal Mac build — pick one arch.
-const TARGETS = [
-  "x86_64-pc-windows-msvc",
-  "aarch64-apple-darwin",
-]
+// What outto is built, tested and signed for. outto only ships for desktop.
+const MACOS_TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+const TARGETS = ["x86_64-pc-windows-msvc", ...MACOS_TARGETS]
+
+/**
+ * Both macOS targets' binaries joined into one. An installer, its inner app
+ * and its uninstaller are copies of the outto that made them, so this is the
+ * one to make installers with that start on every Mac. `outto build --pkg`
+ * makes packages for one architecture and needs that one's own archive.
+ */
+const UNIVERSAL_TARGET = "universal-apple-darwin"
 
 // All four binaries form the toolkit: `outto` is the build CLI, the other
 // three are payloads it embeds into installers it generates.
@@ -51,6 +56,55 @@ function binariesFor(target: string): readonly string[] {
 function binaryPath(target: string, name: string): string {
   const ext = target.includes("windows") ? ".exe" : ""
   return `target/${target}/release/${name}${ext}`
+}
+
+/**
+ * The arguments of the `rcodesign` that joins one of the macOS targets'
+ * binaries, found under `dir`, into a universal one at `output`. It copies
+ * each architecture's whole, signature included, so what was signed and
+ * notarised for one stays so.
+ */
+function joinArgs(name: string, dir: string, output: string): string[] {
+  return [
+    "macho-universal-create",
+    "--output",
+    output,
+    ...MACOS_TARGETS.map((target) => path.join(dir, binaryPath(target, name))),
+  ]
+}
+
+/** Whether `name` goes in an archive's bin/ or, a helper of outto's, libexec/. */
+function archiveDir(name: string): "bin" | "libexec" {
+  return name === "outto" ? "bin" : "libexec"
+}
+
+/**
+ * Make an installer with the universal binaries, and install, update and
+ * uninstall with it on this architecture and, under Rosetta, on Intel.
+ */
+function createUniversalCheckStep(): CommandStep {
+  const toolkit = `target/${UNIVERSAL_TARGET}/toolkit`
+  const names = binariesFor(UNIVERSAL_TARGET)
+  return command({
+    key: `check-${UNIVERSAL_TARGET}`,
+    label: "Install, update and uninstall",
+    agents: { queue: "macos" },
+    command: [
+      ...MACOS_TARGETS.flatMap((target) =>
+        names.map((name) => downloadBinaryCmd(binaryPath(target, name)))
+      ),
+      `mkdir -p ${toolkit}/bin ${toolkit}/libexec`,
+      ...names.flatMap((name) => {
+        const output = `${toolkit}/${archiveDir(name)}/${name}`
+        return [
+          `rcodesign ${joinArgs(name, ".", output).join(" ")}`,
+          `chmod +x ${output}`,
+        ]
+      }),
+      `scripts/check-macos-installer.sh ${toolkit} arm64 x86_64`,
+    ],
+    depends_on: MACOS_TARGETS.map((target) => `build-${target}`),
+  })
 }
 
 function createSignStep(
@@ -146,12 +200,13 @@ export async function pipelineOutto(): Promise<BuildkitePipeline> {
         env,
       }))
 
+      // The agents are Apple silicon and run Intel's tests under Rosetta.
       groupSteps.push(command({
         key: `test-${target}`,
         label: "Test",
         command: [
-          `cargo +nightly test -p outto-core`,
-          `cargo +nightly test -p outto-macos`,
+          `rustup target add --toolchain nightly ${target}`,
+          `cargo +nightly test --target ${target} -p outto-core -p outto-macos -p outto-cli`,
         ],
         agents: { queue: queue(target) },
         depends_on: buildKey,
@@ -169,7 +224,13 @@ export async function pipelineOutto(): Promise<BuildkitePipeline> {
     })
   }
 
+  steps.push({
+    group: UNIVERSAL_TARGET,
+    steps: [createUniversalCheckStep()],
+  })
+
   if (isRelease || isMainBranch) {
+    publishDependKeys.push(`check-${UNIVERSAL_TARGET}`)
     steps.push(
       command({
         label: `Publish (${isRelease ? "Release" : "Dev"})`,
@@ -252,10 +313,17 @@ export async function runOuttoPublish() {
     version = Deno.env.get(BUILD_VERSION_ENV) ?? await outtoBuildVersion()
   }
 
+  const signedDir = path.join(tempDir.path, "signed")
+  for (const name of binariesFor(UNIVERSAL_TARGET)) {
+    const output = path.join(signedDir, binaryPath(UNIVERSAL_TARGET, name))
+    await Deno.mkdir(path.dirname(output), { recursive: true })
+    await builder.exec("rcodesign", joinArgs(name, signedDir, output))
+  }
+
   using archivePath = await makeTempDir({ prefix: "outto-" })
   const allArtifacts: string[] = []
 
-  for (const target of TARGETS) {
+  for (const target of [...TARGETS, UNIVERSAL_TARGET]) {
     const isWindows = target.includes("windows")
     const ext = isWindows ? ".exe" : ""
     const names = binariesFor(target)
@@ -267,22 +335,13 @@ export async function runOuttoPublish() {
     await Deno.mkdir(path.join(stagingDir, "libexec"), { recursive: true })
 
     for (const name of names) {
-      const src = path.join(
-        tempDir.path,
-        "signed",
-        "target",
-        target,
-        "release",
-        `${name}${ext}`,
-      )
+      const src = path.join(signedDir, binaryPath(target, name))
 
       if (!isWindows) {
         await Deno.chmod(src, 0o755)
       }
 
-      const dest = name === "outto"
-        ? path.join(stagingDir, "bin", `${name}${ext}`)
-        : path.join(stagingDir, "libexec", `${name}${ext}`)
+      const dest = path.join(stagingDir, archiveDir(name), `${name}${ext}`)
 
       await Deno.copyFile(src, dest)
     }
