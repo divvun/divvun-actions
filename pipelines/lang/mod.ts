@@ -41,6 +41,7 @@ import {
   pahkatArtifactName,
 } from "~/util/pahkat_artifacts.ts"
 import { Tar, versionAsDev } from "~/util/shared.ts"
+import { globSignedInstaller } from "~/util/signed_installer.ts"
 import { makeTempDir } from "~/util/temp.ts"
 import spellerBundle from "../../actions/speller/bundle.ts"
 import spellerDeploy from "../../actions/speller/deploy.ts"
@@ -393,7 +394,7 @@ export async function runLangDeploy() {
   await builder.downloadArtifacts("*.exe", ".")
   await builder.downloadArtifacts("*.pkg", ".")
 
-  const windowsFiles = await globOneFile("*.exe")
+  const windowsFiles = await globSignedInstaller("*.exe")
   const macosFiles = await globOneFile("*.pkg")
   const mobileFiles = await globOneFile("*-mobile.pkt.tar.zst")
 
@@ -916,7 +917,9 @@ export async function runLangProofingDeploy() {
   )
 
   const macosFile = await globOneFile(`${packageName}_*_noarch-macos.app.zip`)
-  const windowsFile = await globOneFile(`${packageName}_*_noarch-windows*.exe`)
+  const windowsFile = await globSignedInstaller(
+    `${packageName}_*_noarch-windows*.exe`,
+  )
   const linuxFile = await globOneFile(
     `${packageName}_*_noarch-linux.pkt.tar.zst`,
   )
