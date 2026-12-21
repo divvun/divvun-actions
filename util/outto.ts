@@ -27,11 +27,22 @@ export type RunPhase =
   | "before_uninstall"
   | "after_uninstall"
 
+/**
+ * `x86` matches x86 and x64 Windows, `x64` and `arm64` only their own, and
+ * `x64compatible` x64 Windows and Arm64 Windows, which emulates x64.
+ */
+export type WindowsArchitecture =
+  | "x64"
+  | "x64compatible"
+  | "x86"
+  | "arm64"
+  | "any"
+
 type FileEntry = {
   source: string
   dest: string
   overwrite?: Overwrite
-  arch?: "x64" | "x86" | "arm64" | "x86_64" | "universal" | "any"
+  arch?: WindowsArchitecture | "x86_64" | "universal"
   /** macOS only: use ditto so .app bundles preserve xattrs/symlinks/signatures. */
   bundle?: boolean
   dest_name?: string
@@ -80,7 +91,7 @@ type ShortcutEntry = {
 type ComEntry = {
   file: string
   action: "regserver" | "typelib"
-  arch?: "x64" | "x86" | "arm64"
+  arch?: WindowsArchitecture
   /**
    * Which regsvr32 registers it: `native`, System32's (the default), or
    * `x86`, SysWOW64's on 64-bit Windows.
@@ -143,6 +154,41 @@ type LaunchdEntry = {
   run_at_load?: boolean
   keep_alive?: boolean
   start_interval?: number
+  /**
+   * Seconds between SIGTERM and SIGKILL when the job is stopped: launchd
+   * caps it at 60 and, unset, waits 5.
+   */
+  exit_timeout?: number
+}
+
+/** Windows: an install outto did not make, by what there is of it. */
+export type WindowsRetireEntry = {
+  /** Names it in outto's log. */
+  name: string
+  /**
+   * The AppId, a GUID without braces, of the Inno Setup installer that made
+   * it: the directory its Add/Remove Programs entries name goes, with
+   * everything in it, and then the entries.
+   */
+  inno_app_id?: string
+  /** Image names, such as `OldManager.exe`, of programs to end first. */
+  processes?: string[]
+  services?: string[]
+  /** `.lnk` or `.url` files; their folder goes too once empty. */
+  shortcuts?: string[]
+  /** `HKLM\...`, `HKCU\...` or `HKCR\...`, with everything under them. */
+  registry_keys?: string[]
+}
+
+/** macOS: a product another installer left, by what there is of it. */
+export type MacosRetireEntry = {
+  /** Names it in outto's log. */
+  name: string
+  /** Absolute; a directory goes with everything in it. */
+  paths?: string[]
+  /** Package ids whose receipts `pkgutil --forget` drops. */
+  pkg_receipts?: string[]
+  launchd?: { label: string; scope: "agent" | "daemon"; plist: string }[]
 }
 
 type PackageMeta = {
@@ -155,7 +201,7 @@ type PackageMeta = {
   license_file?: string
   default_dir?: string
   /** Windows only. */
-  architecture?: "x64" | "x86" | "arm64" | "any"
+  architecture?: WindowsArchitecture
   /** Windows only. */
   privileges?: "admin" | "user" | "auto"
   /** Windows only. */
@@ -193,6 +239,7 @@ type ManifestData = {
     uninstall_ids?: string[]
     delete_paths?: string[]
   }
+  retire: (WindowsRetireEntry | MacosRetireEntry)[]
   files: FileEntry[]
   dirs: DirEntry[]
   symlinks: SymlinkEntry[]
@@ -209,6 +256,7 @@ export class OuttoBuilder {
   #platform: OuttoPlatform
   #data: ManifestData = {
     package: {},
+    retire: [],
     files: [],
     dirs: [],
     symlinks: [],
@@ -268,7 +316,7 @@ export class OuttoBuilder {
   }
 
   // Windows-only
-  architecture(value: "x64" | "x86" | "arm64" | "any"): this {
+  architecture(value: WindowsArchitecture): this {
     this.#requirePlatform("windows", "architecture")
     this.#data.package.architecture = value
     return this
@@ -380,6 +428,26 @@ export class OuttoBuilder {
     return this
   }
 
+  /**
+   * Windows: remove an install outto did not make, such as the older
+   * product's, once this package has installed. outto takes the entries in
+   * order, logs each step, and lets none of them fail the install or be
+   * undone by a rollback or an uninstall. An outto older than 2 November
+   * 2026 ignores the entries without a word.
+   */
+  retireWindows(entry: WindowsRetireEntry): this {
+    this.#requirePlatform("windows", "retireWindows")
+    this.#data.retire.push(entry)
+    return this
+  }
+
+  /** macOS: as {@link retireWindows}, for what another installer left. */
+  retireMacos(entry: MacosRetireEntry): this {
+    this.#requirePlatform("macos", "retireMacos")
+    this.#data.retire.push(entry)
+    return this
+  }
+
   // ── files / dirs / symlinks ─────────────────────────────────────────────
 
   /**
@@ -471,6 +539,7 @@ export class OuttoBuilder {
     if (this.#data.install_cleanup) {
       output.install_cleanup = this.#data.install_cleanup
     }
+    if (this.#data.retire.length) output.retire = this.#data.retire
     if (this.#data.files.length) output.files = this.#data.files
     if (this.#data.dirs.length) output.dirs = this.#data.dirs
     if (this.#data.symlinks.length) output.symlinks = this.#data.symlinks
