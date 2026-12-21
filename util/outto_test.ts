@@ -1,9 +1,8 @@
 import { deepStrictEqual, throws } from "node:assert/strict"
 import * as path from "@std/path"
 import * as toml from "@std/toml"
-import { makeOuttoInstaller } from "~/actions/outto/lib.ts"
 import { OuttoBuilder, type OuttoPlatform } from "~/util/outto.ts"
-import { makeTempDir } from "~/util/temp.ts"
+import { testOuttoBuilds } from "~/util/outto_testing.ts"
 
 function manifest(platform: OuttoPlatform): OuttoBuilder {
   return new OuttoBuilder(".", platform)
@@ -98,37 +97,10 @@ Deno.test("OuttoBuilder leaves [[retire]] out when there is none, and keeps each
   )
 })
 
-function outtoInstalled(): boolean {
-  try {
-    return new Deno.Command("outto", { args: ["--version"] })
-      .outputSync().success
-  } catch (e) {
-    if (e instanceof Deno.errors.NotFound) return false
-    throw e
-  }
-}
-
-// The outto on PATH reads the manifest of the system it runs on, and refuses
-// one it cannot parse or finds invalid.
-Deno.test({
-  name: "outto builds an installer from the manifest OuttoBuilder writes",
-  ignore: !["windows", "darwin"].includes(Deno.build.os) || !outtoInstalled(),
-  fn: async () => {
-    const target = Deno.build.os === "windows" ? "windows" : "macos"
-    using stage = await makeTempDir({ prefix: "outto-builder-test-" })
-    using output = await makeTempDir({ prefix: "outto-builder-test-out-" })
-    await Deno.writeTextFile(path.join(stage.path, "fixture.txt"), "Fixture\n")
-    const configPath = path.join(output.path, "outto.toml")
-    const written = target === "windows" ? windowsManifest() : macosManifest()
-    await written.write(configPath)
-    await makeOuttoInstaller({
-      configPath,
-      sourceDir: stage.path,
-      outputPath: path.join(
-        output.path,
-        target === "windows" ? "test.exe" : "test.app",
-      ),
-      target,
-    })
+testOuttoBuilds(
+  "outto builds an installer from the manifest OuttoBuilder writes",
+  async (platform, dir) => {
+    await Deno.writeTextFile(path.join(dir, "fixture.txt"), "Fixture\n")
+    return platform === "windows" ? windowsManifest() : macosManifest()
   },
-})
+)

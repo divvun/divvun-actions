@@ -79,28 +79,17 @@ export default async function proofingBundle(
 
 // ── macOS ──────────────────────────────────────────────────────────────────
 
-async function buildMacOS(
+function macosBundleName(props: ProofingBundleProps): string {
+  return `${BUNDLE_PREFIX}.${props.langTag}.bundle`
+}
+
+/** The manifest of the installer that packages the proofing bundle in `stage`. */
+export function macosManifest(
+  stage: string,
   props: ProofingBundleProps,
-): Promise<ProofingBundleOutput> {
-  using stage = await makeTempDir({ prefix: "outto-proofing-mac-" })
-
-  const bundleName = `${BUNDLE_PREFIX}.${props.langTag}.bundle`
-  const bundleDir = path.join(stage.path, bundleName)
-  const resourcesDir = path.join(bundleDir, "Contents", "Resources")
-  await Deno.mkdir(resourcesDir, { recursive: true })
-  await Deno.copyFile(
-    props.drbPath,
-    path.join(resourcesDir, `${props.langTag}.drb`),
-  )
-  await Deno.writeTextFile(
-    path.join(bundleDir, "Contents", "Info.plist"),
-    bundleInfoPlist(props.langTag, props.version, props.buildNumber),
-  )
-
-  // Sign the bundle before outto packages it, so the signature is preserved.
-  await codesignBundle(bundleDir, APP_CODESIGN_ID)
-
-  const oBuilder = new OuttoBuilder(stage.path, "macos")
+): OuttoBuilder {
+  const bundleName = macosBundleName(props)
+  return new OuttoBuilder(stage, "macos")
     // outto requires a reverse-DNS package id (must contain a dot). The
     // proofing-<tag> package id lives in the artifact filename only; this
     // matches the bundle's CFBundleIdentifier.
@@ -119,9 +108,30 @@ async function buildMacOS(
       bundle: true,
       overwrite: "always",
     })
+}
+
+async function buildMacOS(
+  props: ProofingBundleProps,
+): Promise<ProofingBundleOutput> {
+  using stage = await makeTempDir({ prefix: "outto-proofing-mac-" })
+
+  const bundleDir = path.join(stage.path, macosBundleName(props))
+  const resourcesDir = path.join(bundleDir, "Contents", "Resources")
+  await Deno.mkdir(resourcesDir, { recursive: true })
+  await Deno.copyFile(
+    props.drbPath,
+    path.join(resourcesDir, `${props.langTag}.drb`),
+  )
+  await Deno.writeTextFile(
+    path.join(bundleDir, "Contents", "Info.plist"),
+    bundleInfoPlist(props.langTag, props.version, props.buildNumber),
+  )
+
+  // Sign the bundle before outto packages it, so the signature is preserved.
+  await codesignBundle(bundleDir, APP_CODESIGN_ID)
 
   const configPath = path.join(stage.path, "outto.toml")
-  await oBuilder.write(configPath)
+  await macosManifest(stage.path, props).write(configPath)
 
   const outputName = `${props.releaseId}_${props.version}_noarch-macos.app`
   const outputPath = path.resolve(outputName)
@@ -150,19 +160,16 @@ async function buildMacOS(
 
 // ── Windows ──────────────────────────────────────────────────────────────────
 
-async function buildWindows(
+/** The manifest of the installer that packages the .drb in `stage`. */
+export function windowsManifest(
+  stage: string,
   props: ProofingBundleProps,
-): Promise<ProofingBundleOutput> {
-  using stage = await makeTempDir({ prefix: "outto-proofing-win-" })
-
-  const drbName = `${props.langTag}.drb`
-  await Deno.copyFile(props.drbPath, path.join(stage.path, drbName))
-
+): OuttoBuilder {
   // Install into the shared %ProgramData%\Divvun\Proofing dir (#{commonappdata}
   // = %ProgramData%). removeAppDirOnUninstall stays false so removing one
   // language leaves the shared dir (and other languages' .drb) intact; outto
   // still removes the tracked <tag>.drb file itself.
-  const oBuilder = new OuttoBuilder(stage.path, "windows")
+  return new OuttoBuilder(stage, "windows")
     // outto requires a reverse-DNS package id (must contain a dot). The
     // proofing-<tag> package id lives in the artifact filename only.
     .id(`${BUNDLE_PREFIX}.${props.langTag}`)
@@ -175,10 +182,25 @@ async function buildWindows(
     .defaultDir("#{commonappdata}/Divvun/Proofing")
     .upgradePolicy("overwrite")
     .removeAppDirOnUninstall(false)
-    .file({ source: drbName, dest: "#{app}", overwrite: "always" })
+    .file({
+      source: `${props.langTag}.drb`,
+      dest: "#{app}",
+      overwrite: "always",
+    })
+}
+
+async function buildWindows(
+  props: ProofingBundleProps,
+): Promise<ProofingBundleOutput> {
+  using stage = await makeTempDir({ prefix: "outto-proofing-win-" })
+
+  await Deno.copyFile(
+    props.drbPath,
+    path.join(stage.path, `${props.langTag}.drb`),
+  )
 
   const configPath = path.join(stage.path, "outto.toml")
-  await oBuilder.write(configPath)
+  await windowsManifest(stage.path, props).write(configPath)
 
   const outputName = `${props.releaseId}_${props.version}_noarch-windows.exe`
   const outputPath = path.resolve(outputName)
