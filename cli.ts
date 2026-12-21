@@ -107,9 +107,11 @@ import {
   runTeakstaModels,
 } from "./pipelines/teaksta.ts"
 import {
+  PAHKAT_K8S,
+  PAHKAT_SERVER,
   pipelinePahkatServer,
-  runPahkatServerBumpManifest,
-  runPahkatServerDeploy,
+  runPahkatImageBumpManifest,
+  runPahkatImageDeploy,
 } from "./pipelines/pahkat-server.ts"
 import { runPahkatCliPublish } from "./pipelines/pahkat-cli.ts"
 import {
@@ -492,8 +494,13 @@ const serviceActions: ActionParser[] = [
   action("teaksta-models", runTeakstaModels),
   action("teaksta-deploy", runTeakstaDeploy),
   action("teaksta-bump-manifest", runTeakstaBumpManifest),
-  action("pahkat-server-deploy", runPahkatServerDeploy),
-  action("pahkat-server-bump-manifest", runPahkatServerBumpManifest),
+  ...[PAHKAT_SERVER, PAHKAT_K8S].flatMap((image) => [
+    action(`${image.name}-deploy`, () => runPahkatImageDeploy(image)),
+    action(
+      `${image.name}-bump-manifest`,
+      () => runPahkatImageBumpManifest(image),
+    ),
+  ]),
   action("divvun-statsd-deploy", runDivvunStatsdDeploy),
   action("divvun-statsd-bump-manifest", runDivvunStatsdBumpManifest),
   action("blobby-deploy", runBlobbyDeploy),
