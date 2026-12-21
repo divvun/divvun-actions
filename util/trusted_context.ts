@@ -49,6 +49,7 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
   "drb-kicker",
   "teaksta",
   "divvun-worker-grammar",
+  "divvun-worker-proofing",
   "divvun-worker-speller",
   "pahkat",
   "pahkat-next",
