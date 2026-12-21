@@ -182,6 +182,14 @@ export function windowsManifest(
     .defaultDir("#{commonappdata}/Divvun/Proofing")
     .upgradePolicy("overwrite")
     .removeAppDirOnUninstall(false)
+    // Windows runs a spell check provider, such as WinDivvun, in an app
+    // container, which opens only what ALL APPLICATION PACKAGES may read, and
+    // %ProgramData% does not let it. By SID, as Windows translates the name.
+    // The bundles inherit it, those already there included.
+    .dir({
+      path: "#{app}",
+      permissions: [{ identity: "*S-1-15-2-1", access: "read_execute" }],
+    })
     .file({
       source: `${props.langTag}.drb`,
       dest: "#{app}",

@@ -18,7 +18,7 @@ const props = {
   drbPath: "bundle.drb",
 }
 
-Deno.test("the proofing installers put se.drb where its readers look for it", () => {
+Deno.test("the proofing installers put se.drb where its readers look for it and may read it", () => {
   const windows = toml.parse(
     windowsManifest("stage", { ...props, target: "windows" }).build(),
   )
@@ -29,6 +29,10 @@ Deno.test("the proofing installers put se.drb where its readers look for it", ()
   deepStrictEqual(windows.files, [
     { source: "se.drb", dest: "#{app}", overwrite: "always" },
   ])
+  deepStrictEqual(windows.dirs, [{
+    path: "#{app}",
+    permissions: [{ identity: "*S-1-15-2-1", access: "read_execute" }],
+  }])
 
   const macos = toml.parse(
     macosManifest("stage", { ...props, target: "macos" }).build(),
