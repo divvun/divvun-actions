@@ -54,6 +54,8 @@ export type ProofingBundleProps = {
   buildNumber: number
   /** Every .drb of the package, each installed as <name>.drb. */
   drbs: ProofingDrb[]
+  /** Every language tag they serve, `servedTags()`. */
+  languages: string[]
 }
 
 export type ProofingBundleOutput = {
@@ -122,7 +124,7 @@ export async function makeMacosBundle(
   await stageDrbs(resourcesDir, props)
   await Deno.writeTextFile(
     path.join(bundleDir, "Contents", "Info.plist"),
-    bundleInfoPlist(props.langTag, props.version, props.buildNumber),
+    bundleInfoPlist(props),
   )
   return bundleDir
 }
@@ -295,14 +297,15 @@ async function stageDrbs(
 }
 
 /**
- * Minimal Info.plist for the proofing bundle. No NSServices: the MacDivvun
- * service registers languages from the discovered .drb files, not from the
- * per-bundle plist. CFBundleIdentifier gives codesign/pkg tooling a stable id.
+ * Info.plist for the proofing bundle. macOS offers a spelling language only
+ * when a bundle in a Services folder names it under NSServices, as the old
+ * speller bundles do (actions/speller/bundle-macos.ts), and asks the service
+ * named there, MacDivvun, to check it. So NSLanguages has every tag the
+ * bundle serves: MacDivvun registers a .drb's own by its name, and the
+ * regional ones by the locales it records.
  */
 function bundleInfoPlist(
-  tag: string,
-  version: string,
-  build: number,
+  { langTag: tag, languages, version, buildNumber: build }: ProofingBundleProps,
 ): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -322,6 +325,23 @@ function bundleInfoPlist(
 \t<string>${build}</string>
 \t<key>NSHumanReadableCopyright</key>
 \t<string>See license file.</string>
+\t<key>NSServices</key>
+\t<array>
+\t\t<dict>
+\t\t\t<key>NSExecutable</key>
+\t\t\t<string>MacDivvun</string>
+\t\t\t<key>NSLanguages</key>
+\t\t\t<array>
+${languages.map((tag) => `\t\t\t\t<string>${tag}</string>`).join("\n")}
+\t\t\t</array>
+\t\t\t<key>NSMenuItem</key>
+\t\t\t<dict/>
+\t\t\t<key>NSPortName</key>
+\t\t\t<string>MacDivvun</string>
+\t\t\t<key>NSSpellChecker</key>
+\t\t\t<string>MacDivvun</string>
+\t\t</dict>
+\t</array>
 </dict>
 </plist>`
 }

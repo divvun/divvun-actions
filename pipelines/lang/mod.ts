@@ -13,6 +13,7 @@ import {
   type ProofingDrb,
   proofingPackage,
   proofingSource,
+  servedTags,
 } from "~/actions/proofing/source.ts"
 import { requireProofingTools } from "~/actions/proofing/tools.ts"
 import langAnalyserBuild, {
@@ -736,6 +737,7 @@ export async function runLangProofingBundle(
   const manifest = await readSpellerManifest()
   const langTag = deriveProofingTag()
   const info = proofingPackage(await readProofingSource(), manifest, langTag)
+  const drbs = await downloadProofingDrbs()
 
   await proofingBundle({
     target,
@@ -744,7 +746,8 @@ export async function runLangProofingBundle(
     name: `${info.name} (proofing)`,
     version: proofingVersion(info.version),
     buildNumber: parseInt(builder.env.buildNumber ?? "1"),
-    drbs: await downloadProofingDrbs(),
+    drbs,
+    languages: servedTags(drbs, manifest),
   })
 }
 
