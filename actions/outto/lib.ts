@@ -60,6 +60,27 @@ export function windowsOuttoSigning(signer: string): {
   }
 }
 
+/**
+ * Log which build of outto the agent has: it is whichever one the agent's
+ * image was made with, and an old one ignores the manifest sections it does
+ * not know. One from before `--version` still builds the installer.
+ */
+async function logOuttoVersion(): Promise<void> {
+  const { code, stdout, stderr } = await new Deno.Command("outto", {
+    args: ["--version"],
+  }).output()
+  const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes).trim()
+  if (code === 0) {
+    logger.info(`Building with ${text(stdout)}`)
+  } else {
+    logger.warning(
+      `outto --version failed (exit ${code}), so it is an old build: ${
+        text(stderr)
+      }`,
+    )
+  }
+}
+
 export async function makeOuttoInstaller(
   opts: MakeOuttoInstallerOpts,
 ): Promise<OuttoInstallerResult> {
@@ -85,6 +106,7 @@ export async function makeOuttoInstaller(
   }
   if (opts.signCommand) args.push("--sign", opts.signCommand)
 
+  await logOuttoVersion()
   logger.debug(`outto ${args.join(" ")}`)
 
   const proc = new Deno.Command("outto", { args, env: opts.env }).spawn()
