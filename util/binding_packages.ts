@@ -129,10 +129,11 @@ export async function publishToNpm(pkg: WasmPackage, version: string) {
   await builder.exec("npm", ["publish", "--access", "public"], { cwd: pkgDir })
 }
 
-// maturin builds the wheels from python/. 1.9.4 is the first to set
-// PYO3_BUILD_EXTENSION_MODULE, which pyo3 0.30 needs; the zig extra brings the
-// linker the Linux wheels are made with.
-const MATURIN = "maturin[zig]>=1.9.4,<2"
+// maturin builds the wheels from python/. It is pinned because a build takes
+// it straight from PyPI: 1.17.0 broke the Windows wheels the day it came out,
+// as it cross-compiles with an `llvm-ar` that the Linux image has no link to.
+// The zig extra brings the linker the Linux wheels are made with.
+const MATURIN = "maturin[zig]==1.16.0"
 
 /** One wheel: an abi3 wheel for CPython 3.11 and later. */
 type Wheel = {
