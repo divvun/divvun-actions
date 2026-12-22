@@ -86,6 +86,9 @@ Deno.test("the phone packages are built and tested in every build but a release 
       { queue: "linux" },
     ])
     const [ios, android] = phones.map((step) => [step.command].flat())
+    for (const commands of [ios, android]) {
+      ok(commands.includes("rustup component add rust-src"))
+    }
     ok(ios.some((command) => command?.startsWith("./x test-ios ")))
     ok(ios.includes(
       "buildkite-agent artifact upload target/ios/DivvunRuntime-0.4.0.zip",
@@ -98,6 +101,48 @@ Deno.test("the phone packages are built and tested in every build but a release 
     (await steps("v0.4.0")).some((step) => PHONES.includes(step.key ?? "")),
     false,
   )
+})
+
+Deno.test({
+  name: "the Android step fails with a beta NDK or one too old",
+  ignore: Deno.build.os === "windows",
+  async fn() {
+    const android = (await steps()).find((step) => step.key === PHONES[1])
+    const commands = [android?.command].flat().map((command) => command ?? "")
+    const check = commands.slice(
+      0,
+      commands.indexOf("rustup component add rust-src"),
+    )
+    strictEqual(check.length, 2)
+    // Buildkite reads $$ as one dollar sign when the pipeline is uploaded.
+    const script = check.join("\n").replaceAll("$$", "$")
+    using ndk = await makeTempDir()
+    const exitCode = async (revision: string) => {
+      await Deno.writeTextFile(
+        `${ndk.path}/source.properties`,
+        `Pkg.Desc = Android NDK\nPkg.Revision = ${revision}\nPkg.BaseRevision = 30.0.16248370\n`,
+      )
+      const { code } = await new Deno.Command("bash", {
+        args: ["-e", "-c", script],
+        env: { ANDROID_NDK_HOME: ndk.path },
+        stderr: "null",
+      }).output()
+      return code
+    }
+    for (const final of ["30.0.16248370", "28.2.13676358"]) {
+      strictEqual(await exitCode(final), 0, final)
+    }
+    for (
+      const refused of [
+        "30.0.16138531-beta3",
+        "28.0.12433566-beta1",
+        "27.3.13750724",
+        "",
+      ]
+    ) {
+      strictEqual(await exitCode(refused), 1, refused)
+    }
+  },
 })
 
 Deno.test("a tag mobile/v<version> builds only the phone packages, and publishes them once both have passed", async () => {

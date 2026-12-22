@@ -37,6 +37,22 @@ const swiftArchive = (version: string) =>
 const MAVEN_REPOSITORY = "target/android/maven"
 const MAVEN_ARCHIVE = "divvun-runtime-android-maven.tgz"
 
+/** `./x` puts the standard library's licences in both packages from this. */
+const ADD_RUST_SRC = "rustup component add rust-src"
+
+/** The oldest NDK divvun-runtime's bindings/android builds with. */
+const NDK_MINIMUM = 28
+
+/**
+ * Fail unless the image's NDK is a final release, since the apps ship what it
+ * links into the library. sdkmanager offers betas as stable, and only their
+ * Pkg.Revision tells: it ends in the likes of `-beta1`.
+ */
+const CHECK_NDK = [
+  `ndk=$$(sed -n 's/^Pkg[.]Revision = //p' "$$ANDROID_NDK_HOME/source.properties")`,
+  `if ! [[ "$$ndk" =~ ^([0-9]+)[.][0-9]+[.][0-9]+$$ && "$\${BASH_REMATCH[1]}" -ge ${NDK_MINIMUM} ]]; then echo "The Android library needs a final NDK, ${NDK_MINIMUM} or later, not $$ndk: change ndk in divvun-actions' docker/versions.ts" >&2; exit 1; fi`,
+]
+
 /**
  * Refuse a tag mobile/v<version> that is not at the crate's version, which is
  * the one both packages carry.
@@ -67,6 +83,7 @@ export function phonesGroup(
       key: IOS_KEY,
       label: `${SWIFT_PACKAGE} for iOS`,
       command: [
+        ADD_RUST_SRC,
         "rustup target add aarch64-apple-ios aarch64-apple-ios-sim",
         `simulator=$$(xcrun simctl list devices available -j | jq -er 'first(.devices[][] | select(.name == "${SIMULATOR}")) | .udid')`,
         `./x test-ios --device "$$simulator"`,
@@ -81,6 +98,8 @@ export function phonesGroup(
       key: ANDROID_KEY,
       label: `${ANDROID_LIBRARY.artifact} for Android`,
       command: [
+        ...CHECK_NDK,
+        ADD_RUST_SRC,
         "echo '--- Testing the Java binding'",
         "cargo build --locked -p divvun-runtime-ffi --no-default-features",
         `bindings/java/gradlew --no-daemon -p bindings/java build "-Pdivvun.libraryDir=$$PWD/target/debug"`,
