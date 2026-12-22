@@ -98,6 +98,16 @@ export function tipSteps(
   return steps
 }
 
+/**
+ * The artifact of the kbdgen that builds the text service: the signed one where
+ * the build signs, and otherwise the one its build step uploaded, since only
+ * published builds have a signing step.
+ */
+export function tipKbdgenArtifact(signed: boolean): string {
+  const built = `target/${KBDGEN_WINDOWS_TARGET}/release/kbdgen.exe`
+  return signed ? `signed/${built}` : built
+}
+
 async function tipVersion(): Promise<string> {
   const base = await readTipVersion(".")
   if (tipReleaseMode() === "release") {
@@ -111,9 +121,9 @@ async function tipVersion(): Promise<string> {
 }
 
 /**
- * On a Windows agent: builds the text service DLLs with the signed kbdgen of
- * the same commit, signs them and the installer when the build is published,
- * and uploads the installer with a record of what it is.
+ * On a Windows agent: builds the text service DLLs with the kbdgen of the same
+ * commit, signs them and the installer when the build is published, and uploads
+ * the installer with a record of what it is.
  */
 export async function runTipInstaller() {
   const signed = tipReleaseMode() !== null
@@ -121,7 +131,7 @@ export async function runTipInstaller() {
   await setTipVersion(".", version)
 
   using work = await makeTempDir({ prefix: "kbd-tsf-" })
-  const kbdgenPath = `signed/target/${KBDGEN_WINDOWS_TARGET}/release/kbdgen.exe`
+  const kbdgenPath = tipKbdgenArtifact(signed)
   await downloadBinary(kbdgenPath, work.path)
   const kbdgen = path.join(work.path, kbdgenPath)
 
