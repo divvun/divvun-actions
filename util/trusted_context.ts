@@ -56,6 +56,8 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
   "pdf-strings",
   "kielipankki-donatespeech-app",
   "divvunspell-libreoffice",
+  "windivvun-service",
+  "macdivvun-service",
 ])
 
 function isTrustedRepository(owner: string, repoName: string): boolean {

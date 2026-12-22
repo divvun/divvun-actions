@@ -31,8 +31,8 @@ PIPELINES=(
   divvun-worker-grammar divvun-worker-speller divvun-worker-tts divvunspell
   divvunspell-libreoffice
   drb-kicker foma-rs frakt giella-core gut hfst-rs kbdgen kbdi
-  kielipankki-donatespeech-app libpahkat msgrammar outto pahkat-next rsigncode
-  teaksta
+  kielipankki-donatespeech-app libpahkat macdivvun-service msgrammar outto
+  pahkat-next rsigncode teaksta windivvun-service
 )
 # Release tags as globs; TRUSTED_RELEASE_TAG in util/trusted_context.ts
 # narrows them to semantic versions.
