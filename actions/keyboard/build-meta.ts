@@ -1,6 +1,7 @@
 import * as builder from "~/builder.ts"
 import { Kbdgen } from "~/util/shared.ts"
 import logger from "../../util/log.ts"
+import { checkLayouts, checkTemplate } from "./compatibility.ts"
 import { KeyboardType } from "./types.ts"
 
 export type Props = {
@@ -26,7 +27,9 @@ export default async function keyboardBuildMeta({
     throw new Error(`Unsupported keyboard type for meta build: ${keyboardType}`)
   }
 
+  await checkTemplate(keyboardType)
   await Kbdgen.fetchMetaBundle(bundlePath)
+  await checkLayouts(bundlePath)
   let payloadPath
 
   let buildStart = 0
