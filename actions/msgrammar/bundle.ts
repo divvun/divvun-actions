@@ -13,7 +13,7 @@ export const MSGRAMMAR_TARGET = "x86_64-pc-windows-msvc"
  */
 export const MSGRAMMAR_PRODUCT = "divvun-msproofing"
 /** What Windows' Installed apps lists it as. Word has its name from the DLL. */
-const DISPLAY_NAME = "divvun-msproofing"
+const DISPLAY_NAME = "Divvun MS Office Proofing"
 export const MSGRAMMAR_PAYLOADS = [
   "divvun_msproofing_addin.dll",
   "divvun-msproofing-worker.exe",
