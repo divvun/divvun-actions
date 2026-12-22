@@ -4,7 +4,9 @@ import { parse as parseVersion } from "@std/semver"
 import * as builder from "~/builder.ts"
 import {
   bundleMsgrammar,
+  MSGRAMMAR_BUILD_RECORD,
   MSGRAMMAR_PAYLOADS,
+  MSGRAMMAR_PRODUCT,
   MSGRAMMAR_TARGET,
   sha256,
 } from "~/actions/msgrammar/bundle.ts"
@@ -17,7 +19,7 @@ import { makeTempDir } from "~/util/temp.ts"
 
 const BUILD = `check-build-${MSGRAMMAR_TARGET}`
 const PACKAGE = `installer-${MSGRAMMAR_TARGET}`
-const INSTALLER = `msgrammar_${assetTarget(MSGRAMMAR_TARGET)}.exe`
+const INSTALLER = `${MSGRAMMAR_PRODUCT}_${assetTarget(MSGRAMMAR_TARGET)}.exe`
 
 export function msgrammarReleaseMode(): "release" | "dev" | null {
   if (builder.env.pullRequest && builder.env.pullRequest !== "false") {
@@ -96,7 +98,7 @@ export async function msgrammarVersion(): Promise<string> {
 export async function runMsgrammarInstaller() {
   const version = await msgrammarVersion()
   using downloaded = await makeTempDir({ prefix: "msgrammar-binaries-" })
-  for (const name of [...MSGRAMMAR_PAYLOADS, "msgrammar-build.json"]) {
+  for (const name of [...MSGRAMMAR_PAYLOADS, MSGRAMMAR_BUILD_RECORD]) {
     await builder.exec("buildkite-agent", [
       "artifact",
       "download",
@@ -183,7 +185,7 @@ export async function runMsgrammarPublish() {
     artifacts.path,
     expectedVersion,
   )
-  const releaseStem = assetStem("msgrammar", MSGRAMMAR_TARGET, version)
+  const releaseStem = assetStem(MSGRAMMAR_PRODUCT, MSGRAMMAR_TARGET, version)
   const files: string[] = []
   for (const name of names) {
     const destination = path.join(

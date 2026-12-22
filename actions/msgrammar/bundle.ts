@@ -7,12 +7,21 @@ import { OuttoBuilder } from "~/util/outto.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
 export const MSGRAMMAR_TARGET = "x86_64-pc-windows-msvc"
+/**
+ * What the product's files are named for. Its repository has the name in
+ * crates/msgrammar-core/src/name.rs and its scripts: change them together.
+ */
+export const MSGRAMMAR_PRODUCT = "divvun-msproofing"
+/** What Windows' Installed apps lists it as. Word has its name from the DLL. */
+const DISPLAY_NAME = "divvun-msproofing"
 export const MSGRAMMAR_PAYLOADS = [
-  "msgrammar_addin.dll",
-  "msgrammar-worker.exe",
-  "msgrammar-install.exe",
-  "msgrammar-probe.exe",
+  "divvun_msproofing_addin.dll",
+  "divvun-msproofing-worker.exe",
+  "divvun-msproofing-install.exe",
+  "divvun-msproofing-probe.exe",
 ] as const
+/** The build step's record of what it checked and built. */
+export const MSGRAMMAR_BUILD_RECORD = "divvun-msproofing-build.json"
 const SCRIPTS = [
   "Install-WordAddin.ps1",
   "Register-WordAddin.ps1",
@@ -32,8 +41,10 @@ export async function sha256(file: string): Promise<string> {
 
 export function msgrammarManifest(stage: string, version: string): string {
   const manifest = new OuttoBuilder(stage, "windows")
+    // The name the product had until December 2026. By it outto knows what it
+    // updates: under another, both would be in Installed apps.
     .id("no.divvun.msgrammar")
-    .name("Divvun Word Add-in")
+    .name(DISPLAY_NAME)
     .publisher("Divvun")
     .version(version)
     .url("https://divvun.no/")
@@ -71,7 +82,7 @@ export async function verifyMsgrammarBuild(
   commit: string,
 ): Promise<BuildRecord> {
   const record: BuildRecord = JSON.parse(
-    await Deno.readTextFile(path.join(payloadDir, "msgrammar-build.json")),
+    await Deno.readTextFile(path.join(payloadDir, MSGRAMMAR_BUILD_RECORD)),
   )
   if (
     record.version !== 1 || record.commit !== commit ||

@@ -2,7 +2,6 @@ import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict"
 import { type CommandStep, validatePipeline } from "~/builder/pipeline.ts"
 import * as path from "@std/path"
 import * as toml from "@std/toml"
-import { assetTarget } from "~/util/asset_name.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
 Deno.env.set("BUILDKITE", "true")
@@ -91,7 +90,10 @@ Deno.test("msgrammar outto installs the payload and invokes per-user registratio
     file.source
   )
   deepStrictEqual(files, [
-    ...MSGRAMMAR_PAYLOADS,
+    "divvun_msproofing_addin.dll",
+    "divvun-msproofing-worker.exe",
+    "divvun-msproofing-install.exe",
+    "divvun-msproofing-probe.exe",
     "Install-WordAddin.ps1",
     "Register-WordAddin.ps1",
     "New-WordAddinPackage.ps1",
@@ -130,7 +132,7 @@ Deno.test("msgrammar rejects failed checks, mixed builds and modified payloads b
     }
     const save = () =>
       Deno.writeTextFile(
-        path.join(dir, "msgrammar-build.json"),
+        path.join(dir, "divvun-msproofing-build.json"),
         JSON.stringify(record),
       )
     await save()
@@ -219,7 +221,7 @@ echo installer > "$2"
     builder.env.pullRequest = "false"
     builder.env.commit = "a".repeat(40)
     await write(
-      `artifacts/${release}/msgrammar-build.json`,
+      `artifacts/${release}/divvun-msproofing-build.json`,
       JSON.stringify({
         version: 1,
         commit: builder.env.commit,
@@ -247,14 +249,14 @@ echo installer > "$2"
     deepStrictEqual(
       log.map((line) => line.split(" ").slice(0, 3).join(" ")),
       [
-        `artifact download ${release}/msgrammar_addin.dll`,
-        `artifact download ${release}/msgrammar-worker.exe`,
-        `artifact download ${release}/msgrammar-install.exe`,
-        `artifact download ${release}/msgrammar-probe.exe`,
-        `artifact download ${release}/msgrammar-build.json`,
-        "artifact upload msgrammar_x86-64-pc-windows-msvc.UNSIGNED.exe",
-        "artifact upload msgrammar_x86-64-pc-windows-msvc.UNSIGNED.outto.toml",
-        "artifact upload msgrammar_x86-64-pc-windows-msvc.UNSIGNED.build.json",
+        `artifact download ${release}/divvun_msproofing_addin.dll`,
+        `artifact download ${release}/divvun-msproofing-worker.exe`,
+        `artifact download ${release}/divvun-msproofing-install.exe`,
+        `artifact download ${release}/divvun-msproofing-probe.exe`,
+        `artifact download ${release}/divvun-msproofing-build.json`,
+        "artifact upload divvun-msproofing_x86-64-pc-windows-msvc.UNSIGNED.exe",
+        "artifact upload divvun-msproofing_x86-64-pc-windows-msvc.UNSIGNED.outto.toml",
+        "artifact upload divvun-msproofing_x86-64-pc-windows-msvc.UNSIGNED.build.json",
       ],
     )
   },
@@ -279,7 +281,7 @@ Deno.test("msgrammar publication rejects PRs before accessing credentials and ch
     strictEqual(await msgrammarVersion(), "0.1.0")
     builder.env.tag = "v0.2.0"
     await rejects(msgrammarVersion(), /does not match Cargo version/)
-    const installer = `msgrammar_${assetTarget(MSGRAMMAR_TARGET)}.exe`
+    const installer = "divvun-msproofing_x86-64-pc-windows-msvc.exe"
     const manifest = installer.replace(".exe", ".outto.toml")
     await Deno.writeTextFile(installer, "installer")
     await Deno.writeTextFile(manifest, "manifest")
