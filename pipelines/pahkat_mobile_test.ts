@@ -52,6 +52,15 @@ Deno.test("a tag mobile/v<version> builds on macOS and publishes from Linux", as
       ["linux", "divvun-actions run pahkat-mobile-maven-publish", undefined],
     ],
   )
+  const builds = release.filter((step) =>
+    [step.command].flat().some((command) =>
+      /swift-archive$|maven-publish$/.test(command ?? "")
+    )
+  )
+  deepEqual(
+    builds.map((step) => [step.command].flat()[0]),
+    ["rustup component add rust-src", "rustup component add rust-src"],
+  )
 })
 
 Deno.test("no other build publishes the mobile client", async () => {

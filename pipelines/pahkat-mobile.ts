@@ -64,6 +64,9 @@ async function mobileVersion(): Promise<{ tag: string; version: string }> {
   return { tag, version }
 }
 
+/** The builds put the standard library's licences in both packages from this. */
+const ADD_RUST_SRC = "rustup component add rust-src"
+
 /**
  * The steps that build and publish the mobile client, on a tag
  * mobile/v<version> only. `command` adds the divvun-actions plugin, as for
@@ -78,6 +81,7 @@ export function pahkatMobileSteps(
       key: IOS_KEY,
       label: `Build ${SWIFT_PACKAGE} for iOS`,
       command: [
+        ADD_RUST_SRC,
         "rustup target add aarch64-apple-ios aarch64-apple-ios-sim",
         "divvun-actions run pahkat-mobile-swift-archive",
       ],
@@ -91,7 +95,10 @@ export function pahkatMobileSteps(
     }),
     command({
       label: `Publish ${ANDROID_LIBRARY.group}:${ANDROID_LIBRARY.artifact}`,
-      command: "divvun-actions run pahkat-mobile-maven-publish",
+      command: [
+        ADD_RUST_SRC,
+        "divvun-actions run pahkat-mobile-maven-publish",
+      ],
       agents: { queue: "linux" },
     }),
   ]
