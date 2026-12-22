@@ -100,7 +100,9 @@ export async function runMsgrammarInstaller() {
     await builder.exec("buildkite-agent", [
       "artifact",
       "download",
-      path.join("target", MSGRAMMAR_TARGET, "release", name),
+      // The path of an artifact, not of a file: Buildkite's has forward
+      // slashes on Windows too, where path.join's has not.
+      `target/${MSGRAMMAR_TARGET}/release/${name}`,
       downloaded.path,
       "--step",
       BUILD,

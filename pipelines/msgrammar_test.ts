@@ -21,6 +21,7 @@ const target = await import("~/target.ts")
 const {
   msgrammarReleaseMode,
   msgrammarVersion,
+  runMsgrammarInstaller,
   runMsgrammarPublish,
   verifyMsgrammarInstaller,
 } = await import("~/pipelines/msgrammar.ts")
@@ -151,6 +152,112 @@ Deno.test("msgrammar rejects failed checks, mixed builds and modified payloads b
   } finally {
     await Deno.remove(dir, { recursive: true })
   }
+})
+
+// With stand-ins on PATH for outto and for a buildkite-agent that finds, as
+// the real one does, only an artifact whose path is the one asked for.
+Deno.test({
+  name: "msgrammar packs what the build step uploaded",
+  ignore: Deno.build.os === "windows",
+  fn: async () => {
+    using dir = await makeTempDir({ prefix: "msgrammar-installer-test-" })
+    const root = await Deno.realPath(dir.path)
+    const write = async (file: string, text: string, mode?: number) => {
+      const target = path.join(root, file)
+      await Deno.mkdir(path.dirname(target), { recursive: true })
+      await Deno.writeTextFile(target, text, { mode })
+      return target
+    }
+    await write(
+      "bin/buildkite-agent",
+      `#!/bin/sh
+set -eu
+echo "$*" >> "$MSGRAMMAR_TEST/log"
+case "$2" in
+  upload) cp "$3" "$MSGRAMMAR_TEST/artifacts/$3" ;;
+  download)
+    mkdir -p "$4/$(dirname "$3")"
+    cp "$MSGRAMMAR_TEST/artifacts/$3" "$4/$3" ;;
+esac
+`,
+      0o755,
+    )
+    await write(
+      "bin/outto",
+      `#!/bin/sh
+if [ "$1" = --version ]; then echo "outto 0.1.0+build.9999"; exit; fi
+while [ "$1" != --output ]; do shift; done
+echo installer > "$2"
+`,
+      0o755,
+    )
+    await write(
+      "checkout/Cargo.toml",
+      '[workspace.package]\nversion = "0.1.0"\n',
+    )
+    await write("checkout/docs/install.md", "")
+    for (
+      const name of [
+        "Install-WordAddin",
+        "Register-WordAddin",
+        "New-WordAddinPackage",
+      ]
+    ) await write(`checkout/scripts/${name}.ps1`, "")
+
+    const release = "target/x86_64-pc-windows-msvc/release"
+    const files = []
+    for (const name of MSGRAMMAR_PAYLOADS) {
+      const file = await write(`artifacts/${release}/${name}`, name)
+      files.push({
+        path: `${release}/${name}`,
+        bytes: name.length,
+        sha256: await sha256(file),
+      })
+    }
+    builder.env.branch = "feature"
+    builder.env.tag = undefined
+    builder.env.pullRequest = "false"
+    builder.env.commit = "a".repeat(40)
+    await write(
+      `artifacts/${release}/msgrammar-build.json`,
+      JSON.stringify({
+        version: 1,
+        commit: builder.env.commit,
+        target: MSGRAMMAR_TARGET,
+        signed: false,
+        checks: ["format", "lint", "test", "powershell", "release-build"],
+        files,
+      }),
+    )
+
+    const oldPath = Deno.env.get("PATH")!
+    const cwd = Deno.cwd()
+    Deno.env.set("PATH", `${root}/bin:${oldPath}`)
+    Deno.env.set("MSGRAMMAR_TEST", root)
+    Deno.chdir(`${root}/checkout`)
+    try {
+      await runMsgrammarInstaller()
+    } finally {
+      Deno.chdir(cwd)
+      Deno.env.set("PATH", oldPath)
+      Deno.env.delete("MSGRAMMAR_TEST")
+    }
+
+    const log = (await Deno.readTextFile(`${root}/log`)).trim().split("\n")
+    deepStrictEqual(
+      log.map((line) => line.split(" ").slice(0, 3).join(" ")),
+      [
+        `artifact download ${release}/msgrammar_addin.dll`,
+        `artifact download ${release}/msgrammar-worker.exe`,
+        `artifact download ${release}/msgrammar-install.exe`,
+        `artifact download ${release}/msgrammar-probe.exe`,
+        `artifact download ${release}/msgrammar-build.json`,
+        "artifact upload msgrammar_x86-64-pc-windows-msvc.UNSIGNED.exe",
+        "artifact upload msgrammar_x86-64-pc-windows-msvc.UNSIGNED.outto.toml",
+        "artifact upload msgrammar_x86-64-pc-windows-msvc.UNSIGNED.build.json",
+      ],
+    )
+  },
 })
 
 Deno.test("msgrammar publication rejects PRs before accessing credentials and checks version and artifact identity", async () => {
