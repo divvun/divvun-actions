@@ -225,6 +225,20 @@ import {
 import { requireTrustedReleaseContext } from "./util/trusted_context.ts"
 import { failWindowsStepsOnError } from "./util/windows_steps.ts"
 
+import {
+  pipelineWindivvun,
+  runWindivvunInstaller,
+  runWindivvunPahkatPublish,
+  runWindivvunPublish,
+  runWindivvunTest,
+} from "./pipelines/windivvun.ts"
+import {
+  pipelineMacdivvun,
+  runMacdivvunInstaller,
+  runMacdivvunPahkatPublish,
+  runMacdivvunPublish,
+} from "./pipelines/macdivvun.ts"
+
 /** One `divvun-actions run` action, as its command line parsed. */
 type Action = {
   readonly name: string
@@ -418,6 +432,13 @@ const applicationActions: ActionParser[] = [
   action("msgrammar-publish", runMsgrammarPublish),
   action("divvun-wind-installer", runWindInstaller),
   action("divvun-wind-publish", runWindPublish),
+  action("windivvun-test", runWindivvunTest),
+  action("windivvun-installer", runWindivvunInstaller),
+  action("windivvun-publish", runWindivvunPublish),
+  action("windivvun-pahkat-publish", runWindivvunPahkatPublish),
+  action("macdivvun-installer", () => runMacdivvunInstaller()),
+  action("macdivvun-publish", runMacdivvunPublish),
+  action("macdivvun-pahkat-publish", runMacdivvunPahkatPublish),
   action("donate-speech-build-ios", runDonateSpeechBuildIOS),
   action("donate-speech-deploy-ios", runDonateSpeechDeployIOS),
   action("donate-speech-build-android", runDonateSpeechBuildAndroid),
@@ -600,6 +621,8 @@ const REPOSITORY_PIPELINES = new Map<string, PipelineFactory>([
   ["divvun-speech-py", pipelineDivvunSpeechPy],
   ["box", pipelineBox],
   ["divvun-wind", pipelineDivvunWind],
+  ["windivvun-service", pipelineWindivvun],
+  ["macdivvun-service", pipelineMacdivvun],
   ["outto", pipelineOutto],
   ["rsigncode", pipelineRsigncode],
   ["hfst-rs", pipelineHfstRs],

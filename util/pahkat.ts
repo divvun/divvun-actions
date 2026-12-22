@@ -193,6 +193,10 @@ const VERSION = new RegExp(
     String.raw`(?:\+build\.(?:0|[1-9]\d*))?$`,
 )
 
+export function isPahkatVersion(version: string): boolean {
+  return VERSION.test(version)
+}
+
 /**
  * The version an artifact of the package `id` carries in its name, which
  * the builds write as `<id>_<version>_<platform>…`.
