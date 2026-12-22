@@ -1,11 +1,24 @@
 import type { Tool } from "../lib/image.ts"
-import { versions } from "../versions.ts"
+import { assetTarget } from "../../util/asset_name.ts"
+import { recordInstalledTool } from "../../util/image_manifest.ts"
 
-/** Install kbdgen from pahkat devtools. */
-export function kbdgen(opts: { channel?: string } = {}): Tool {
-  const channel = opts.channel ?? versions.pahkatDevtoolsChannel
+const REPO = "divvun/kbdgen"
+const RELEASE_TAG = "v4-latest"
+const TARGET = "x86_64-unknown-linux-gnu"
+
+/** Bump to pull a newer `v4-latest` build into the Linux image. */
+const REFRESH = "2026-12-22"
+
+/**
+ * Install kbdgen. On Linux, where only the Android keyboard builds run it, it
+ * is v4, from the rolling release its `v4` branch replaces on every build, as
+ * on the macOS agents. Its assets are the bare binaries. The Windows keyboard
+ * builds fetch v4 themselves where they need it, and otherwise run the older
+ * one in this image.
+ */
+export function kbdgen(): Tool {
   return {
-    name: `kbdgen (${channel})`,
+    name: `kbdgen (${RELEASE_TAG} @ ${REFRESH} on Linux)`,
     render: (ctx) => {
       if (ctx.platform === "windows") {
         return [
@@ -14,10 +27,28 @@ export function kbdgen(opts: { channel?: string } = {}): Tool {
           `    Remove-Item -Force kbdgen.zip`,
         ].join("\n")
       }
+      if (ctx.platform !== "ubuntu") {
+        throw new Error(
+          `kbdgen tool: v4 has no build for "${ctx.platform}"`,
+        )
+      }
+      // grep instead of jq so we don't add a dependency just for this.
       return [
-        `RUN curl -fsSL 'https://pahkat.uit.no/devtools/download/kbdgen?platform=linux&channel=${channel}' -o kbdgen.txz && \\`,
-        `    bsdtar -xf kbdgen.txz -C /usr/local && \\`,
-        `    rm kbdgen.txz`,
+        `RUN set -eu && \\`,
+        `    echo 'kbdgen ${RELEASE_TAG} refresh: ${REFRESH}' && \\`,
+        `    URL=$(curl -fsSL https://api.github.com/repos/${REPO}/releases/tags/${RELEASE_TAG} \\`,
+        `          | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/kbdgen_${
+          assetTarget(TARGET)
+        }_[^"]*"' \\`,
+        `          | head -1 \\`,
+        `          | sed -E 's/.*"(https:[^"]+)"$/\\1/') && \\`,
+        `    test -n "$URL" || { echo 'no kbdgen asset for ${TARGET} on ${RELEASE_TAG}' >&2; exit 1; } && \\`,
+        `    echo "installing $URL" && \\`,
+        recordInstalledTool("kbdgen"),
+        `    curl -fsSL "$URL" -o /tmp/kbdgen && \\`,
+        `    install -m 755 /tmp/kbdgen /usr/local/bin/kbdgen && \\`,
+        `    rm /tmp/kbdgen && \\`,
+        `    kbdgen --version`,
       ].join("\n")
     },
   }

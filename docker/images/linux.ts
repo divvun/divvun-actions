@@ -182,7 +182,7 @@ export default defineImage({
     libtorch(),
     openbao(),
     pahkatUploader(),
-    kbdgen({ channel: "dev" }),
+    kbdgen(),
     thfstTools(),
     hfst(),
     foma(),
