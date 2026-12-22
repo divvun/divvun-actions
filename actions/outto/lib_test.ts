@@ -1,7 +1,12 @@
-import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict"
+import { ok, rejects, strictEqual } from "node:assert/strict"
 import * as path from "@std/path"
 import { makeTempDir } from "~/util/temp.ts"
-import { makeOuttoInstaller, windowsOuttoSigning } from "./lib.ts"
+import {
+  makeOuttoInstaller,
+  MINIMUM_OUTTO_BUILD,
+  requireOutto,
+  windowsOuttoSigning,
+} from "./lib.ts"
 
 // Integration test: invokes the installed outto CLI with a fake signer. No
 // signing credentials, product installation, or release publication is involved.
@@ -95,42 +100,38 @@ exit /b %DIVVUN_SIGN_TEST_EXIT%
   },
 })
 
-// A stand-in for outto on PATH that writes down what it is asked.
+// A stand-in for outto on PATH, which only has a version.
 Deno.test({
-  name:
-    "every outto build asks for the version first, even of an outto too old",
+  name: "an outto too old for the manifests is refused",
   ignore: Deno.build.os === "windows",
   fn: async () => {
-    using scratch = await makeTempDir({ prefix: "outto-version-test-" })
-    const calls = path.join(scratch.path, "calls.txt")
-    await Deno.writeTextFile(
-      path.join(scratch.path, "outto"),
-      `#!/bin/sh
-echo "$1" >> "${calls}"
-if [ "$1" = --version ]; then echo "outto 0.1.0"; exit $OUTTO_VERSION_EXIT; fi
-while [ "$1" != --output ]; do shift; done
-touch "$2"
-`,
-      { mode: 0o755 },
-    )
+    using bin = await makeTempDir({ prefix: "outto-version-test-" })
+    const outto = path.join(bin.path, "outto")
     const oldPath = Deno.env.get("PATH")!
-    Deno.env.set("PATH", `${scratch.path}:${oldPath}`)
+    Deno.env.set("PATH", `${bin.path}:${oldPath}`)
+    const minimum = "0.1.0-dev.20261222T120000Z+build." + MINIMUM_OUTTO_BUILD
     try {
-      for (const exit of ["0", "2"]) {
-        Deno.env.set("OUTTO_VERSION_EXIT", exit)
-        await Deno.writeTextFile(calls, "")
-        await makeOuttoInstaller({
-          configPath: path.join(scratch.path, "outto.toml"),
-          sourceDir: scratch.path,
-          outputPath: path.join(scratch.path, `test-${exit}.exe`),
-          target: "windows",
+      for (
+        const [script, refused] of [
+          [`echo "outto ${minimum}"`, null],
+          ["echo outto 0.2.0+build.1036", null],
+          // Built by hand.
+          ["echo outto 0.1.0", null],
+          [
+            "echo outto 0.1.0-dev.20261024T122624Z+build.35",
+            /This agent has outto \S+\+build\.35, .*Rebuild the agent's image/,
+          ],
+          ["echo unknown option >&2; exit 2", /an outto without --version/],
+        ] as const
+      ) {
+        await Deno.writeTextFile(outto, `#!/bin/sh\n${script}\n`, {
+          mode: 0o755,
         })
-        const asked = (await Deno.readTextFile(calls)).trim().split("\n")
-        deepStrictEqual(asked, ["--version", "build"], `exit ${exit}`)
+        if (refused) await rejects(requireOutto(), refused, script)
+        else await requireOutto()
       }
     } finally {
       Deno.env.set("PATH", oldPath)
-      Deno.env.delete("OUTTO_VERSION_EXIT")
     }
   },
 })
