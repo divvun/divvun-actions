@@ -1,5 +1,6 @@
 import * as path from "@std/path"
 import { fastlanePilotUpload } from "~/actions/fastlane/pilot.ts"
+import { publishApkToTesters } from "~/actions/google-play/publish-apk.ts"
 import keyboardBuildMeta from "~/actions/keyboard/build-meta.ts"
 import keyboardBuild, {
   type InstallerKind,
@@ -55,7 +56,7 @@ export async function runDivvunKeyboardIOS(kbdgenBundlePath: string) {
   })
 
   if (builder.env.branch === "main") {
-    await builder.group("Uploading to App Store", async () => {
+    await builder.group("Uploading to TestFlight", async () => {
       const apiKey = JSON.parse(secrets.get("macos/appStoreKeyJson"))
       await fastlanePilotUpload({
         apiKey,
@@ -90,18 +91,14 @@ export async function runDivvunKeyboardAndroid(kbdgenBundlePath: string) {
   })
 
   if (builder.env.branch === "main") {
-    await builder.group("Publishing APK to Google Play Console", async () => {
+    await builder.group("Publishing APK to Google Play's testers", async () => {
       const secrets = await builder.secrets(
         "android/divvun/googleServiceAccountJson",
       )
-      await builder.exec("./gradlew", ["publishApk"], {
-        cwd: "output/repo",
-        env: {
-          "ANDROID_PUBLISHER_CREDENTIALS": secrets.get(
-            "android/divvun/googleServiceAccountJson",
-          ),
-        },
-      })
+      await publishApkToTesters(
+        "output/repo",
+        secrets.get("android/divvun/googleServiceAccountJson"),
+      )
     })
   } else {
     logger.info("Not main branch; skipping upload")

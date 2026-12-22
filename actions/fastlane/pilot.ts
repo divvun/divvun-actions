@@ -14,6 +14,12 @@ export type FastlanePilotUploadOptions = {
   ipaPath: string
 }
 
+/**
+ * Upload a build to App Store Connect and nothing more. fastlane stops before
+ * it would give the build to external testers or ask for a beta review, so it
+ * reaches only TestFlight's internal testers, and the App Store only when
+ * someone submits it there by hand.
+ */
 export async function fastlanePilotUpload(options: FastlanePilotUploadOptions) {
   using apiKeyPath = await makeTempFile({ suffix: "json" })
 
