@@ -240,6 +240,11 @@ import {
   runMacdivvunPublish,
 } from "./pipelines/macdivvun.ts"
 
+import {
+  runDivvunRuntimeMavenPublish,
+  runDivvunRuntimeSwiftPublish,
+} from "./pipelines/divvun-runtime-phones.ts"
+
 /** One `divvun-actions run` action, as its command line parsed. */
 type Action = {
   readonly name: string
@@ -414,6 +419,8 @@ const libraryActions: ActionParser[] = [
   action("cg3-rs-pypi-publish", runCg3RsPypiPublish),
   action("cg3-rs-swift-publish", runCg3RsSwiftPublish),
   action("divvun-runtime-publish", runDivvunRuntimePublish),
+  action("divvun-runtime-swift-publish", runDivvunRuntimeSwiftPublish),
+  action("divvun-runtime-maven-publish", runDivvunRuntimeMavenPublish),
   action("gut-publish", runGutPublish),
   action("box-publish", runBoxPublish),
   action("outto-publish", runOuttoPublish),
