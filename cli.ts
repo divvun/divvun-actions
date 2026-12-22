@@ -169,6 +169,7 @@ import {
   runLangProofingBuild,
   runLangProofingBundle,
   runLangProofingDeploy,
+  runLangProofingTools,
   runLangSpellerBuild,
   runLangSpellerTest,
   runLangTeakstaBundleBuild,
@@ -318,12 +319,13 @@ const languageActions: ActionParser[] = [
     runLangBundle,
   ),
   action("lang-deploy", runLangDeploy),
+  action("lang-proofing-tools", runLangProofingTools),
   action("lang-proofing-build", runLangProofingBuild),
   action(
     "lang-proofing-bundle",
     object({
       target: argument(
-        choice<ProofingTarget>(["macos", "windows", "linux"], {
+        choice<ProofingTarget>(["macos", "windows", "box"], {
           metavar: "TARGET",
         }),
       ),
@@ -694,14 +696,11 @@ async function annotateOmittedSteps(omitted: string[]) {
   if (notice == null) return
   logger.warning(notice.body)
   try {
-    await builder.exec("buildkite-agent", [
-      "annotate",
-      "--style",
+    await builder.annotate(
       notice.style,
-      "--context",
       "privileged-steps-omitted",
       notice.body,
-    ])
+    )
   } catch (error) {
     logger.warning(`Could not annotate the omitted steps: ${error}`)
   }

@@ -81,6 +81,14 @@ async function ensureGtlextoolsVenv(): Promise<void> {
   builder.addPath(venvBin)
 }
 
+/** Put the Rust hfst and cg3 first on PATH, for the repos using them. */
+export function useRustToolchain(): void {
+  if (usesRustToolchain()) {
+    logger.info(`Using Rust hfst/cg3 from ${DIVVUN_RUST_BIN}`)
+    builder.addPath(DIVVUN_RUST_BIN)
+  }
+}
+
 /**
  * The tools a giella build or test step runs, without the sibling repos: the
  * Rust hfst/cg3 on PATH for the repos using them, and GiellaLTLexTools.
@@ -89,10 +97,7 @@ export async function setupLangToolchain(): Promise<void> {
   // Prepend before anything else runs: giella-core's make, and every
   // autogen/configure/make in the callers, are spawned without an explicit
   // env and so inherit this process's PATH.
-  if (usesRustToolchain()) {
-    logger.info(`Using Rust hfst/cg3 from ${DIVVUN_RUST_BIN}`)
-    builder.addPath(DIVVUN_RUST_BIN)
-  }
+  useRustToolchain()
 
   await ensureGtlextoolsVenv()
 }
@@ -141,8 +146,8 @@ export async function setupLangDependencies(): Promise<void> {
 }
 
 /**
- * A built checkout: speller-build's, for grammar-build, speller-test and
- * proofing-build; grammar-build's, for grammar-test.
+ * A built checkout: speller-build's, for grammar-build and speller-test;
+ * grammar-build's, for grammar-test.
  */
 export type WorkspaceSnapshot = "speller" | "grammar"
 

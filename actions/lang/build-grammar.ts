@@ -1,11 +1,17 @@
 import * as path from "@std/path"
 import * as builder from "~/builder.ts"
+import { proofingPackage } from "~/actions/proofing/source.ts"
+import { requireProofingTools } from "~/actions/proofing/tools.ts"
+import { readSpellerManifest } from "~/actions/speller/manifest.ts"
+import { globFiles } from "~/util/glob.ts"
 import logger from "~/util/log.ts"
 import { BuildProps } from "../../pipelines/lang/mod.ts"
+import { finishGrammarDrbs } from "./build-proofing.ts"
 import {
   downloadAndExtractWorkspaceSnapshot,
   setupLangDependencies,
   uploadWorkspaceSnapshot,
+  useRustToolchain,
 } from "./common.ts"
 
 class Autotools {
@@ -73,6 +79,9 @@ class Autotools {
 
 export type Output = Record<string, never>
 
+/** The .drb giella-core builds, `bundle.drb`. */
+const GRAMMAR_DRB = "build/tools/grammarcheckers/*.drb"
+
 function deriveAutogenFlags(config: BuildProps) {
   const flags = [
     "--without-forrest",
@@ -130,6 +139,9 @@ export default async function langGrammarBuild(
   logger.info("Building grammar checkers")
   logger.info(JSON.stringify(buildConfig, null, 2))
 
+  useRustToolchain()
+  await requireProofingTools()
+
   // Download and extract the speller workspace snapshot so that speller
   // artifacts are present with their original mtimes before we configure and
   // build. This prevents make from trying to rebuild speller targets.
@@ -146,8 +158,19 @@ export default async function langGrammarBuild(
   logger.debug(`Flags: ${flags}`)
   await autotoolsBuilder.build(flags)
 
+  const manifest = await readSpellerManifest()
+  const drbs = await globFiles(GRAMMAR_DRB)
+  if (drbs.length !== 1) {
+    throw new Error(`Expected one ${GRAMMAR_DRB}, found ${drbs.length}`)
+  }
+  await finishGrammarDrbs(
+    path.relative(Deno.cwd(), drbs[0]),
+    manifest,
+    proofingPackage("grammar", manifest),
+  )
+
   // For the grammar-test step, which tests this tree as built. This also
-  // uploads the .drb and .zcheck, for the bundle, teaksta and proofing steps.
+  // uploads the .drb and .zcheck, for the proofing and teaksta steps.
   await uploadWorkspaceSnapshot("grammar")
 
   logger.info("Grammar checker build complete")

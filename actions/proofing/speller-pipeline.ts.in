@@ -2,23 +2,35 @@ import * as cg3 from "./.divvun-rt/cg3.ts"
 import * as divvun from "./.divvun-rt/divvun.ts"
 import * as hfst from "./.divvun-rt/hfst.ts"
 import { Command, StringEntry } from "./.divvun-rt/mod.ts"
+import * as spell from "./.divvun-rt/spell.ts"
+import config from "./config.json" with { type: "json" }
 
-// The standard proofing spelling stages, without disambiguation or grammar rules.
+// The names in config.json are the speller's, not the ones the types have,
+// and the runtime reads both.
+const speller_config = config as unknown as spell.SpellerConfig
+
+/** The speller's answers as a grammar checker's: each word it does not accept is an error. */
 export default function spelling(entry: StringEntry): Command {
-  let x = hfst.tokenize("tokenize", entry, {
-    model_path: "tokeniser-gramcheck-gt-desc.pmhfst",
-  })
-  x = divvun.blanktag("whitespace", x, {
-    model_path: "analyser-gt-whitespace.hfst",
-  })
-  x = cg3.vislcg3("mwe-dis", x, { model_path: "mwe-dis.bin" })
-  x = cg3.mwesplit("mwesplit", x)
+  let x = hfst.tokenize("tokenize", entry, { model_path: "words.pmhfst" })
   x = divvun.cgspell("speller", x, {
     acc_model_path: "acceptor.default.hfst",
-    err_model_path: "errmodel.default.hfst",
+    err_model_path: "errmodel.default.dhfst",
+    config: speller_config,
+    check_first: true,
   })
   x = cg3.vislcg3("spelling-errors", x, { model_path: "spelling.cg3" })
+  // The suggestions are the speller's own words, which nothing generates, but
+  // the command loads a generator all the same.
   return divvun.suggest("suggestions", x, {
-    model_path: "generator-gramcheck-gt-norm.hfstol",
+    model_path: "acceptor.default.hfst",
+  })
+}
+
+/** The speller itself. */
+export function speller(entry: StringEntry): Command {
+  return spell.suggest("speller", entry, {
+    lexicon_path: "acceptor.default.dhfst",
+    mutator_path: "errmodel.default.dhfst",
+    config: speller_config,
   })
 }

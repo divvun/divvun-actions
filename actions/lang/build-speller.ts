@@ -77,6 +77,36 @@ export class Autotools {
 export const DESKTOP_ZHFST = "build/tools/spellcheckers/*-desktop.zhfst"
 export const MOBILE_ZHFST = "build/tools/spellcheckers/*-mobile.zhfst"
 
+/**
+ * The lexicon and error model of each desktop speller in the DHFST format, for
+ * the proofing packages: `<tag>.acceptor.dhfst` and `<tag>.errmodel.dhfst`,
+ * from giella-core's `dhfst-spellers` target.
+ */
+export const DHFST = "build/tools/spellcheckers/*.dhfst"
+
+/**
+ * Make the DHFST models. The speller release does not need them, so a failure
+ * here does not stop it: the steps that make the .drbs fail for want of them,
+ * and this says so on the build's page, for a build without those steps too.
+ */
+async function buildDhfstSpellers(): Promise<void> {
+  try {
+    await builder.exec("make", ["dhfst-spellers"], {
+      cwd: "build/tools/spellcheckers",
+    })
+    await builder.uploadArtifacts(DHFST)
+  } catch (e) {
+    logger.error("Could not make the DHFST spellers:", e)
+    await builder.annotate(
+      "error",
+      "dhfst-spellers",
+      "**The spellers could not be made in the DHFST format**, so this build " +
+        "makes no proofing package. The speller release is not affected. See " +
+        "`make dhfst-spellers` in the Build Spellers step's log.",
+    )
+  }
+}
+
 export type Output = {
   spellerPaths: {
     mobile: {
@@ -153,7 +183,9 @@ export default async function langSpellerBuild(
   logger.debug(`Flags: ${flags}`)
   await autotoolsBuilder.build(flags)
 
-  // For the grammar-build, speller-test and proofing-build steps.
+  await buildDhfstSpellers()
+
+  // For the grammar-build and speller-test steps.
   await uploadWorkspaceSnapshot("speller")
 
   await builder.uploadArtifacts(`${DESKTOP_ZHFST};${MOBILE_ZHFST}`)

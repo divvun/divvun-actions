@@ -9,10 +9,12 @@ Deno.env.delete("BUILDKITE_PLUGINS")
 const builder = await import("~/builder.ts")
 const { runLangDeploy, runLangProofingDeploy } = await import("./mod.ts")
 
+const SJD_DRB = "build/tools/proofing/sjd.drb"
+
 /**
  * Run `deploy` for a main build of lang-sjd whose steps left `files`, with
  * stand-ins on PATH for buildkite-agent, which finds them already
- * downloaded, and for bsdtar.
+ * downloaded and has the .drbs' names in its metadata, and for bsdtar.
  */
 async function deployWith(deploy: () => Promise<void>, files: string[]) {
   using dir = await makeTempDir({ prefix: "unsigned-deploy-test-" })
@@ -21,7 +23,12 @@ async function deployWith(deploy: () => Promise<void>, files: string[]) {
   await Deno.mkdir(bin)
   for (
     const [name, script] of [
-      ["buildkite-agent", "exit 0"],
+      [
+        "buildkite-agent",
+        `if [ "$1" = meta-data ]; then echo '${
+          JSON.stringify([{ name: "sjd", path: SJD_DRB }])
+        }'; fi`,
+      ],
       ["bsdtar", "touch ../file.tar.zst"],
     ]
   ) {
@@ -81,6 +88,6 @@ Deno.test({
     deployWith(runLangProofingDeploy, [
       "pahkat/proofing-sjd/proofing-sjd_1.0.0_noarch-windows.UNSIGNED.exe.pahkat",
       "pahkat/proofing-sjd/proofing-sjd_1.0.0_noarch-macos.app.zip.pahkat",
-      "build/tools/proofing/bundle.drb",
+      SJD_DRB,
     ]),
 })

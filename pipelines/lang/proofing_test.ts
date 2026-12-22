@@ -1,5 +1,5 @@
 import { makeTempDir } from "~/util/temp.ts"
-import { ok, rejects, strictEqual } from "node:assert/strict"
+import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict"
 import type { CommandStep } from "~/builder/pipeline.ts"
 
 // Only pipeline generation runs here. Tests have no network or subprocess
@@ -10,19 +10,73 @@ Deno.env.delete("BUILDKITE_PLUGINS")
 const builder = await import("~/builder.ts")
 const { pipelineLang } = await import("./mod.ts")
 
-Deno.test("a grammar release tag is refused", async () => {
-  const { tag } = builder.env
-  builder.env.tag = "grammar-sjd/v0.1.0"
+/** The keys of the steps `step` waits for, and of those they do. */
+function needed(steps: CommandStep[], step: CommandStep): string[] {
+  const direct = [step.depends_on ?? []].flat().map((need) =>
+    typeof need === "string" ? need : need.step
+  )
+  const all = direct.flatMap((key) => [
+    key,
+    ...needed(steps, steps.find((step) => step.key === key)!),
+  ])
+  return [...new Set(all)].sort()
+}
+
+/** What the speller release waits for, and nothing else can stop it. */
+const SPELLER_RELEASE = [
+  "lang-deps",
+  "speller-build",
+  "speller-bundle-macos",
+  "speller-bundle-mobile",
+  "speller-bundle-windows",
+]
+
+Deno.test("a language whose own .drb is left out builds it, to see if it passes, and ships nothing", async () => {
+  const { branch, tag, repoName } = builder.env
+  const cwd = Deno.cwd()
+  using root = await makeTempDir({ prefix: "proofing-left-out-" })
   try {
-    await rejects(pipelineLang(), /released in its language's proofing package/)
+    Deno.chdir(root.path)
+    await Deno.writeTextFile(".build-config.yml", "build:\n  spellers: true\n")
+    Object.assign(builder.env, {
+      branch: "main",
+      tag: undefined,
+      repoName: "lang-mya",
+    })
+    const keys = (await pipelineLang()).steps.flatMap((step) =>
+      "steps" in step ? step.steps as CommandStep[] : [step as CommandStep]
+    ).map((step) => step.key ?? step.command)
+    ok(keys.includes("proofing-build"))
+    deepStrictEqual(
+      keys.filter((key) => /proofing-(?:bundle|deploy|pahkat)/.test(`${key}`)),
+      [],
+    )
   } finally {
-    builder.env.tag = tag
+    Deno.chdir(cwd)
+    Object.assign(builder.env, { branch, tag, repoName })
+  }
+})
+
+Deno.test("a tag for a release there are no more of is refused, for the proofing one", async () => {
+  const { tag, repoName } = builder.env
+  try {
+    builder.env.repoName = "lang-est-x-plamk"
+    for (const former of ["grammar-est", "x-proofing-et"]) {
+      builder.env.tag = `${former}/v1.2.3-beta.1`
+      await rejects(
+        pipelineLang(),
+        /by the tag proofing-est-x-plamk\/v1\.2\.3-beta\.1/,
+      )
+    }
+  } finally {
+    Object.assign(builder.env, { tag, repoName })
   }
 })
 
 Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags", async () => {
   const cwd = Deno.cwd()
   const root = (await makeTempDir({ prefix: "proofing-dag-" })).path
+  let spellerReleases = 0
   try {
     Deno.chdir(root)
     for (const source of ["speller", "grammar", "disabled"] as const) {
@@ -37,8 +91,8 @@ Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags"
         const [branch, tag, publish] of [
           ["main", undefined, true],
           ["feature", undefined, false],
-          ["main", "x-proofing-sjd/v0.1.1", true],
-          ["release", "x-proofing-sjd/v0.1.1", true],
+          ["main", "proofing-sjd/v0.1.1", true],
+          ["release", "proofing-sjd/v0.1.1", true],
           ["main", "speller-sjd/v0.1.1", false],
           ["main", "tts-textproc-sjd/v0.1.0", false],
           ["main", "teaksta-sjd/v0.1.0", false],
@@ -54,7 +108,9 @@ Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags"
           typeof step === "object" && "group" in step ? step.steps : [step]
         ) as CommandStep[]
         const enabled = publish && source !== "disabled"
-        ok(!steps.some((step) => /grammar-deploy/.test(String(step.command))))
+        const producer = source === "grammar"
+          ? "grammar-build"
+          : "proofing-build"
         const proofing = steps.filter((step) =>
           step.key?.startsWith("proofing-bundle-")
         )
@@ -71,31 +127,51 @@ Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags"
           ok(!steps.some((step) => step.key === "grammar-build"))
         }
         for (const step of proofing) {
-          strictEqual(
-            step.depends_on,
-            source === "grammar" ? "grammar-build" : "proofing-build",
-          )
+          strictEqual(step.depends_on, producer)
           ok(steps.some((producer) => producer.key === step.depends_on))
         }
         const deploy = steps.filter((step) =>
           step.command === "divvun-actions run lang-proofing-deploy"
         )
         strictEqual(deploy.length, enabled ? 1 : 0)
-        // The GitHub release makes its Linux tarball from the .drb, so the
-        // Linux bundle step, whose .pkt.box is Pahkat-3's, cannot hold it up.
+        // The GitHub release makes its Linux tarball from the .drbs, so the
+        // step that makes the .pkt.box, which is Pahkat-3's, cannot hold it
+        // up.
         for (const step of deploy) {
           const needs = step.depends_on as string[]
-          ok(!needs.includes("proofing-bundle-linux"), `${source} ${tag}`)
-          ok(
-            needs.includes(
-              source === "grammar" ? "grammar-build" : "proofing-build",
-            ),
-            `${source} ${tag}`,
-          )
+          ok(!needs.includes("proofing-bundle-box"), `${source} ${tag}`)
+          ok(needs.includes(producer), `${source} ${tag}`)
           for (const need of needs) {
             ok(steps.some((producer) => producer.key === need), need)
           }
         }
+
+        // Whatever makes a .drb waits for the check of the agents' tools, and
+        // fails the build when it fails, but the speller release waits for
+        // none of it.
+        const makesDrbs = steps.filter((step) =>
+          step.key === "grammar-build" || step.key === "proofing-build"
+        )
+        strictEqual(
+          steps.filter((step) => step.key === "proofing-tools").length,
+          makesDrbs.length,
+        )
+        for (const step of makesDrbs) {
+          deepStrictEqual(step.depends_on, ["speller-build", "proofing-tools"])
+        }
+        for (const step of steps) {
+          if (/proofing|grammar-build/.test(String(step.command))) {
+            ok(!step.soft_fail, step.key)
+          }
+        }
+        const release = steps.find((step) =>
+          step.command === "divvun-actions run lang-deploy"
+        )
+        if (release && steps.some((step) => step.key === "speller-build")) {
+          deepStrictEqual(needed(steps, release), SPELLER_RELEASE)
+          spellerReleases++
+        }
+        ok(!steps.some((step) => /grammar-deploy/.test(String(step.command))))
 
         // One lang-deps step decides the dependency repos for every step
         // that builds from scratch.
@@ -120,6 +196,7 @@ Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags"
         }
       }
     }
+    ok(spellerReleases > 0)
   } finally {
     Deno.chdir(cwd)
     await Deno.remove(root, { recursive: true })

@@ -1,9 +1,10 @@
 import { deepStrictEqual, strictEqual } from "node:assert/strict"
 import {
-  proofingArtifact,
   proofingLocales,
   proofingPackage,
   proofingSource,
+  servedTags,
+  variantSpellers,
 } from "./source.ts"
 
 Deno.test("proofing source follows enabled features, not manifest stanzas", () => {
@@ -38,8 +39,6 @@ Deno.test("proofing source follows enabled features, not manifest stanzas", () =
     proofingPackage("grammar", manifest),
     manifest.package.grammar,
   )
-  strictEqual(proofingArtifact("speller"), "build/tools/proofing/bundle.drb")
-  strictEqual(proofingArtifact("grammar"), "build/tools/grammarcheckers/*.drb")
   deepStrictEqual(
     proofingPackage("grammar", {
       package: { speller: manifest.package.speller },
@@ -48,22 +47,60 @@ Deno.test("proofing source follows enabled features, not manifest stanzas", () =
   )
 })
 
-Deno.test("proofing locales come from the extra_locales keys", () => {
+Deno.test("proofing locales are the extra_locales a speller serves", () => {
   // The real shape, from lang-sme and lang-sjd respectively.
+  const sme = {
+    windows: { extra_locales: { "se-NO": "se", "se-SE": "se", "se-FI": "se" } },
+  }
+  deepStrictEqual(proofingLocales(sme, "se"), ["se-NO", "se-SE", "se-FI"])
+  deepStrictEqual(proofingLocales(sme, "se-Cyrl"), [])
   deepStrictEqual(
-    proofingLocales({
-      windows: {
-        extra_locales: { "se-NO": "se", "se-SE": "se", "se-FI": "se" },
-      },
-    }),
-    ["se-NO", "se-SE", "se-FI"],
-  )
-  deepStrictEqual(
-    proofingLocales({ windows: { extra_locales: { "sjd-RU": "sjd" } } }),
+    proofingLocales(
+      { windows: { extra_locales: { "sjd-RU": "sjd" } } },
+      "sjd",
+    ),
     ["sjd-RU"],
   )
   // A language with no regional variants must yield nothing, so the caller
   // omits --locales rather than recording an empty attribute.
-  deepStrictEqual(proofingLocales({ windows: {} }), [])
-  deepStrictEqual(proofingLocales({}), [])
+  deepStrictEqual(proofingLocales({ windows: {} }, "crk"), [])
+  deepStrictEqual(proofingLocales({}, "crk"), [])
+})
+
+Deno.test("a speller in another script or orthography gets its own .drb, a regional one does not", () => {
+  // The desktop spellers and extra_locales the repositories have.
+  deepStrictEqual(
+    variantSpellers(["crk-x-macron", "crk", "crk-Cans"], "crk", {}),
+    ["crk-Cans", "crk-x-macron"],
+  )
+  deepStrictEqual(
+    variantSpellers(["smj-SE", "smj-NO", "smj"], "smj", {
+      windows: { extra_locales: { "smj-SE": "smj", "smj-NO": "smj" } },
+    }),
+    [],
+  )
+  deepStrictEqual(
+    variantSpellers(
+      ["fkv", "fkv-x-Jok", "fkv-x-Por", "fkv-x-Var"],
+      "fkv",
+      { windows: { extra_locales: { "fkv-NO": "fkv" } } },
+    ),
+    ["fkv-x-Jok", "fkv-x-Por", "fkv-x-Var"],
+  )
+})
+
+Deno.test("a package serves its .drbs' tags and the regional ones", () => {
+  deepStrictEqual(
+    servedTags([{ name: "smj", path: "" }], {
+      windows: { extra_locales: { "smj-SE": "smj", "smj-NO": "smj" } },
+    }),
+    ["smj", "smj-SE", "smj-NO"],
+  )
+  deepStrictEqual(
+    servedTags([
+      { name: "crk", path: "" },
+      { name: "crk-Cans", path: "" },
+    ], {}),
+    ["crk", "crk-Cans"],
+  )
 })

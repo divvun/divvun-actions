@@ -8,11 +8,13 @@ import proofingBundle, {
 } from "~/actions/proofing/bundle.ts"
 import langProofingBuild from "~/actions/lang/build-proofing.ts"
 import {
-  proofingArtifact,
-  proofingLocales,
+  LEFT_OUT,
+  PROOFING_DRBS_METADATA,
+  type ProofingDrb,
   proofingPackage,
   proofingSource,
 } from "~/actions/proofing/source.ts"
+import { requireProofingTools } from "~/actions/proofing/tools.ts"
 import langAnalyserBuild, {
   ANALYSER_DRB,
   ANALYSER_FST_BUNDLE,
@@ -26,7 +28,11 @@ import langSpellerBuild, {
 import langTeakstaBundleBuild from "~/actions/lang/build-teaksta-bundle.ts"
 import langTtsTextprocBuild from "~/actions/lang/build-tts-textproc.ts"
 import langCheck from "~/actions/lang/check.ts"
-import { langDeps, usesRustToolchain } from "~/actions/lang/common.ts"
+import {
+  langDeps,
+  useRustToolchain,
+  usesRustToolchain,
+} from "~/actions/lang/common.ts"
 import langGrammarTest from "~/actions/lang/test-grammar.ts"
 import langSpellerTest from "~/actions/lang/test-speller.ts"
 import * as builder from "~/builder.ts"
@@ -47,7 +53,9 @@ import { makeTempDir } from "~/util/temp.ts"
 import spellerBundle from "../../actions/speller/bundle.ts"
 import spellerDeploy from "../../actions/speller/deploy.ts"
 import {
-  deriveLangTag,
+  deriveProofingTag,
+  proofingPackageId,
+  readSpellerManifest,
   SpellerManifest,
   SpellerType,
 } from "../../actions/speller/manifest.ts"
@@ -91,10 +99,15 @@ export type BuildProps = {
 }
 
 const SPELLER_RELEASE_TAG = /^speller-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
-const GRAMMAR_RELEASE_TAG = /^grammar-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
+/**
+ * What releases that the proofing package's take the place of were tagged: a
+ * grammar checker's own, and proofing's under its first name.
+ */
+const FORMER_RELEASE_TAG =
+  /^(?:grammar|x-proofing)-(?:.*?)\/(v\d+\.\d+\.\d+(?:-\S+)?)$/
 const TTS_TEXTPROC_RELEASE_TAG = /^tts-textproc-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
 const TEAKSTA_RELEASE_TAG = /^teaksta-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
-const PROOFING_RELEASE_TAG = /^x-proofing-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
+const PROOFING_RELEASE_TAG = /^proofing-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
 const ANALYSER_RELEASE_TAG = /^analyser-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
 
 /** Repos whose spellers get a GitHub release but never go to pahkat. */
@@ -655,20 +668,38 @@ export async function readProofingSource() {
   return source
 }
 
+/** Fail the build early if the agents' tools are too old to make the .drbs. */
+export async function runLangProofingTools() {
+  useRustToolchain()
+  await requireProofingTools()
+}
+
 export async function runLangProofingBuild() {
   const source = await readProofingSource()
   if (source !== "speller") {
+    throw new Error("A grammar language's .drbs come from grammar-build")
+  }
+  const manifest = await readSpellerManifest()
+  await langProofingBuild(manifest, proofingPackage(source, manifest))
+}
+
+/** The proofing package's .drbs, its own first, as the build recorded them. */
+export async function proofingDrbs(): Promise<ProofingDrb[]> {
+  const drbs = JSON.parse(
+    await builder.metadata(PROOFING_DRBS_METADATA),
+  ) as ProofingDrb[]
+  if (drbs[0]?.name !== deriveProofingTag()) {
     throw new Error(
-      "Grammar-enabled proofing must use the grammar-build artifact",
+      `The build made no ${deriveProofingTag()}.drb for its proofing package`,
     )
   }
-  const manifest = toml.parse(
-    await Deno.readTextFile("manifest.toml"),
-  ) as SpellerManifest
-  await langProofingBuild({
-    ...proofingPackage(source, manifest),
-    locales: proofingLocales(manifest),
-  })
+  return drbs
+}
+
+async function downloadProofingDrbs(): Promise<ProofingDrb[]> {
+  const drbs = await proofingDrbs()
+  for (const { path } of drbs) await downloadCompressedArtifacts(path)
+  return drbs
 }
 
 /**
@@ -688,39 +719,18 @@ function proofingVersion(base: string): string {
 export async function runLangProofingBundle(
   { target }: { target: ProofingTarget },
 ) {
-  const source = await readProofingSource()
-  const artifact = proofingArtifact(source)
-  await downloadCompressedArtifacts(artifact)
-
-  const drbFiles = await globFiles(artifact)
-  if (drbFiles.length !== 1) {
-    throw new Error(
-      `Expected one ${source} .drb file for proofing, found ${drbFiles.length}`,
-    )
-  }
-
-  let manifest: SpellerManifest
-  try {
-    manifest = toml.parse(
-      await Deno.readTextFile("./manifest.toml"),
-    ) as SpellerManifest
-  } catch (e) {
-    logger.error("Failed to read manifest.toml:", e)
-    throw e
-  }
-
-  const langTag = deriveLangTag()
-  const info = proofingPackage(source, manifest, langTag)
+  const manifest = await readSpellerManifest()
+  const langTag = deriveProofingTag()
+  const info = proofingPackage(await readProofingSource(), manifest, langTag)
 
   await proofingBundle({
     target,
-    packageId: `proofing-${langTag}`,
-    releaseId: `x-proofing-${langTag}`,
+    packageId: proofingPackageId(),
     langTag,
     name: `${info.name} (proofing)`,
     version: proofingVersion(info.version),
     buildNumber: parseInt(builder.env.buildNumber ?? "1"),
-    drbPath: drbFiles[0],
+    drbs: await downloadProofingDrbs(),
   })
 }
 
@@ -728,60 +738,40 @@ export async function runLangProofingDeploy() {
   const isProofingReleaseTag = PROOFING_RELEASE_TAG.test(builder.env.tag ?? "")
   const isMainBranch = builder.env.branch === "main"
 
-  const langTag = deriveLangTag()
-  const pahkatPackage = `proofing-${langTag}`
-  const packageName = `x-proofing-${langTag}`
+  const packageName = proofingPackageId()
 
-  let manifest: SpellerManifest
-  try {
-    manifest = toml.parse(
-      await Deno.readTextFile("./manifest.toml"),
-    ) as SpellerManifest
-  } catch (e) {
-    logger.error("Failed to read manifest.toml:", e)
-    throw e
-  }
-  const source = await readProofingSource()
+  const manifest = await readSpellerManifest()
 
-  // The bundle steps leave the installers as Pahkat artifacts of
-  // proofing-<tag>; the release takes them under its own id, as always.
+  // The bundle steps leave the installers as Pahkat artifacts.
   for (const kind of ["app.zip", "exe"]) {
     await builder.downloadArtifacts(
-      `pahkat/${pahkatPackage}/*.${kind}${PAHKAT_ARTIFACT_SUFFIX}`,
+      `pahkat/${packageName}/*.${kind}${PAHKAT_ARTIFACT_SUFFIX}`,
       ".",
     )
   }
   for (
     const artifact of await globFiles(
-      `pahkat/${pahkatPackage}/*${PAHKAT_ARTIFACT_SUFFIX}`,
+      `pahkat/${packageName}/*${PAHKAT_ARTIFACT_SUFFIX}`,
     )
   ) {
-    const name = pahkatArtifactName(artifact)
-    await Deno.rename(
-      artifact,
-      `${packageName}${name.slice(pahkatPackage.length)}`,
-    )
+    await Deno.rename(artifact, pahkatArtifactName(artifact))
   }
 
-  // The Linux asset is the flat tarball of <tag>.drb it has always been,
-  // made here rather than in the Linux bundle step, whose .pkt.box is for
+  // The Linux asset is the flat tarball of the .drbs it has always been,
+  // made here rather than in the step that makes the .pkt.box, which is for
   // Pahkat-3 alone.
-  const drb = proofingArtifact(source)
-  await downloadCompressedArtifacts(drb)
-  const drbFiles = await globFiles(drb)
-  if (drbFiles.length !== 1) {
-    throw new Error(
-      `Expected one ${source} .drb file for proofing, found ${drbFiles.length}`,
-    )
-  }
   using stage = await makeTempDir({ prefix: "proofing-linux-" })
-  const stagedDrb = path.join(stage.path, `${langTag}.drb`)
-  await Deno.copyFile(drbFiles[0], stagedDrb)
+  const staged = []
+  for (const drb of await downloadProofingDrbs()) {
+    const file = path.join(stage.path, `${drb.name}.drb`)
+    await Deno.copyFile(drb.path, file)
+    staged.push(file)
+  }
   const version = proofingVersion(
-    proofingPackage(source, manifest, langTag).version,
+    proofingPackage(await readProofingSource(), manifest).version,
   )
   await Tar.createFlatPkt(
-    [stagedDrb],
+    staged,
     path.resolve(`${packageName}_${version}_noarch-linux.pkt.tar.zst`),
   )
 
@@ -838,7 +828,7 @@ export async function runLangProofingDeploy() {
     )
     logger.info("Proofing GitHub release created successfully")
   } else if (isMainBranch) {
-    const releaseTag = `x-proofing-${langTag}/dev-latest`
+    const releaseTag = `${packageName}/dev-latest`
 
     const { checksumFile, signatureFile } = await createSignedChecksums(
       artifacts,
@@ -1188,10 +1178,13 @@ const LARGE_BUILDS = [
 ]
 
 export async function pipelineLang() {
-  if (GRAMMAR_RELEASE_TAG.test(builder.env.tag ?? "")) {
+  const proofingTag = deriveProofingTag()
+  const [, version] = builder.env.tag?.match(FORMER_RELEASE_TAG) ?? []
+  if (version) {
     throw ExpectedError.create(
-      `${builder.env.tag} releases nothing: a grammar checker is released in ` +
-        `its language's proofing package, by an x-proofing-<language>/v tag`,
+      `${builder.env.tag} releases nothing: spelling and grammar are released ` +
+        `in the language's proofing package, by the tag ` +
+        `${proofingPackageId()}/${version}`,
     )
   }
 
@@ -1251,11 +1244,23 @@ export async function pipelineLang() {
     spellerBuildStep.priority = 10
   }
 
+  // The steps that make .drbs check their own agent's tools too, but only once
+  // the speller is built, which takes an hour in some languages. This one says
+  // at once that the images are too old, and holds back only those steps.
+  const proofingToolsStep = command({
+    key: "proofing-tools",
+    label: "Check Proofing Tools",
+    command: "divvun-actions run lang-proofing-tools",
+    agents: {
+      queue: "linux",
+    },
+  })
+
   const grammarBuildStep = command({
     key: "grammar-build",
     label: `Build Grammar Checkers${toolchainTag}`,
     command: "divvun-actions run lang-grammar-build",
-    depends_on: "speller-build",
+    depends_on: ["speller-build", "proofing-tools"],
     agents: {
       queue: "linux",
       ...extra,
@@ -1330,12 +1335,19 @@ export async function pipelineLang() {
   // Built only to be released, on main and its own release tags.
   const isAnalyserDeploy = buildConfig?.analysers === true &&
     (isAnalyserReleaseTag || (!isReleaseTag && builder.env.branch === "main"))
-  // Proofing uses the combined grammar DRB when enabled, otherwise a spelling
-  // pipeline built from the speller workspace. Other product tags never depend
-  // on a proofing producer that their release build omitted.
+  // The proofing package's own .drb is the grammar checker's where the language
+  // has one, and otherwise a spelling-only one made from the speller. Other
+  // product tags never depend on a proofing producer that their release build
+  // omitted.
   const proofing = proofingSource(buildConfig)
-  const isProofingDeploy = isProofingReleaseTag ||
+  const isProofingBuild = isProofingReleaseTag ||
     (!isReleaseTag && builder.env.branch === "main")
+  const isProofingDeploy = proofing != null && isProofingBuild &&
+    !(proofingTag in LEFT_OUT)
+  // It makes the variants' .drbs too: they are packaged once it is done.
+  const proofingProducer = proofing === "grammar"
+    ? "grammar-build"
+    : "proofing-build"
 
   // Build phase steps array
   const buildSteps: CommandStep[] = []
@@ -1350,7 +1362,7 @@ export async function pipelineLang() {
     buildConfig?.["grammar-checkers"] === true && !isSpellerReleaseTag &&
     !isTtsTextprocReleaseTag && !isAnalyserReleaseTag
   ) {
-    buildSteps.push(grammarBuildStep)
+    buildSteps.push(proofingToolsStep, grammarBuildStep)
   }
 
   if (
@@ -1378,15 +1390,17 @@ export async function pipelineLang() {
     buildSteps.push(teakstaBundleBuildStep)
   }
 
-  if (proofing === "speller" && isProofingDeploy) {
-    buildSteps.push(command({
-      key: "proofing-build",
-      label: `Build Proofing (spelling only)${toolchainTag}`,
-      command: "divvun-actions run lang-proofing-build",
-      depends_on: "speller-build",
-      soft_fail: true,
-      agents: { queue: "linux", ...extra },
-    }))
+  if (proofing === "speller" && isProofingBuild) {
+    buildSteps.push(
+      proofingToolsStep,
+      command({
+        key: "proofing-build",
+        label: `Build Proofing (spelling only)${toolchainTag}`,
+        command: "divvun-actions run lang-proofing-build",
+        depends_on: ["speller-build", "proofing-tools"],
+        agents: { queue: "linux", ...extra },
+      }),
+    )
   }
 
   if (buildSteps.length > 0) {
@@ -1482,22 +1496,22 @@ export async function pipelineLang() {
     }))
   }
 
-  // Proofing packages (proofing-<tag>): wrap the selected DRB per-OS.
-  // soft_fail keeps them from blocking the speller/grammar chain.
-  if (proofing && isProofingDeploy) {
+  // The proofing package: wrap its .drbs per system. Nothing of
+  // the speller release depends on these steps, so one that fails fails the
+  // build, but not that.
+  if (isProofingDeploy) {
     for (
-      const [os, queue] of [
-        ["macos", "macos"],
-        ["windows", "windows"],
-        ["linux", "linux"],
+      const [target, systems, queue] of [
+        ["macos", "macOS", "macos"],
+        ["windows", "Windows", "windows"],
+        ["box", "Linux, iOS and Android", "linux"],
       ] as const
     ) {
       bundleSteps.push(command({
-        label: `Bundle Proofing (${os})`,
-        key: `proofing-bundle-${os}`,
-        command: `divvun-actions run lang-proofing-bundle ${os}`,
-        depends_on: proofing === "grammar" ? "grammar-build" : "proofing-build",
-        soft_fail: true,
+        label: `Bundle Proofing (${systems})`,
+        key: `proofing-bundle-${target}`,
+        command: `divvun-actions run lang-proofing-bundle ${target}`,
+        depends_on: proofingProducer,
         agents: {
           queue,
         },
@@ -1523,18 +1537,17 @@ export async function pipelineLang() {
     }))
   }
 
-  if (proofing && isProofingDeploy) {
+  if (isProofingDeploy) {
     deploySteps.push(command({
       label: `Deploy Proofing (${isProofingReleaseTag ? "Release" : "Dev"})`,
       command: "divvun-actions run lang-proofing-deploy",
-      // It makes the Linux tarball from the .drb itself, so the Linux
-      // bundle step, whose .pkt.box is for Pahkat-3, cannot hold it up.
+      // It makes the Linux tarball from the .drbs itself, so the step that
+      // makes the .pkt.box, which is for Pahkat-3, cannot hold it up.
       depends_on: [
-        proofing === "grammar" ? "grammar-build" : "proofing-build",
+        proofingProducer,
         "proofing-bundle-macos",
         "proofing-bundle-windows",
       ],
-      soft_fail: true,
       agents: {
         queue: "linux",
       },
@@ -1545,11 +1558,11 @@ export async function pipelineLang() {
       })`,
       command: "divvun-actions run proofing-pahkat-publish",
       depends_on: [
+        proofingProducer,
         "proofing-bundle-macos",
         "proofing-bundle-windows",
-        "proofing-bundle-linux",
+        "proofing-bundle-box",
       ],
-      soft_fail: true,
       agents: {
         queue: "linux",
       },

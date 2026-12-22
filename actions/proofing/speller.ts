@@ -1,71 +1,115 @@
+// The spelling-only .drb: a speller-only language's own, and each variant's.
+//
+// Everything in it but the pipeline comes from one speller: the lexicon and
+// error model giella-core's `dhfst-spellers` target makes of
+// `<name>-desktop.zhfst`, and that archive's own lexicon, as `cgspell` cannot
+// read a DHFST one. The default pipeline, `spelling`, gives a grammar
+// checker's output, and the other, `speller`, the speller's own.
+
 import * as path from "@std/path"
+import { tokeniserScript } from "~/actions/proofing/tokeniser.ts"
+import * as builder from "~/builder.ts"
 
-// Explicit make targets are available with --disable-grammarchecker. These
-// models share the historical gramcheck names because cgspell/suggest need
-// their CG tags. No grammarchecker.bin, disambiguator, or grammar bundle is built.
-export const spellerProofingMakeSteps = [
-  [
-    "src/fst",
-    "analyser-gramcheck-gt-desc.hfst",
-    "generator-gramcheck-gt-norm.hfstol",
-    "analyser-url-gt-desc.hfst",
-    "analyser-emojis-gt-desc.hfst",
-  ],
-  [
-    "tools/tokenisers/filters",
-    "make-gramcheck-CG-tags.hfst",
-    "gramcheck-tokeniser-flags.hfst",
-    "make-url-CG-tags.hfst",
-    "make-emojis-CG-tags.hfst",
-  ],
-  ["tools/tokenisers", "tokeniser-gramcheck-gt-desc.pmhfst", "mwe-dis.bin"],
-  ["tools/spellcheckers", "analyser-desktopspeller-gt-norm.hfst"],
-  ["tools/grammarcheckers/filters", "make-desktopspeller-CG-tags.hfst"],
-  [
-    "tools/grammarcheckers",
-    "acceptor.default.hfst",
-    "errmodel.default.hfst",
-    "analyser-gt-whitespace.hfst",
-  ],
-] as const
+/** Where giella-core builds the spellers, in the checkout. */
+export const SPELLERS_DIR = "build/tools/spellcheckers"
 
-const assets = [
-  ["tools/tokenisers", "tokeniser-gramcheck-gt-desc.pmhfst"],
-  ["tools/tokenisers", "mwe-dis.bin"],
-  ["tools/grammarcheckers", "acceptor.default.hfst"],
-  ["tools/grammarcheckers", "errmodel.default.hfst"],
-  ["tools/grammarcheckers", "analyser-gt-whitespace.hfst"],
-  ["src/fst", "generator-gramcheck-gt-norm.hfstol"],
-] as const
+/** The files of the speller `name`, in `SPELLERS_DIR`. */
+export const spellerFiles = (name: string) => ({
+  zhfst: `${name}-desktop.zhfst`,
+  acceptor: `${name}.acceptor.dhfst`,
+  errmodel: `${name}.errmodel.dhfst`,
+})
 
-/** Stage only the assets referenced by the spelling pipeline. */
-export async function stageSpellerProofing(buildDir: string, stage: string) {
-  // The caller supplies a fresh staging directory, so old grammar assets cannot
-  // accidentally be embedded by divvun-runtime's recursive assets collection.
-  const assetDir = path.join(stage, "assets")
-  await Deno.mkdir(assetDir)
-  for (const [directory, name] of assets) {
+/** Unpack the HFST lexicon of a .zhfst into `dir`, and return its path. */
+export async function unpackAcceptor(
+  zhfst: string,
+  dir: string,
+): Promise<string> {
+  const name = "acceptor.default.hfst"
+  await builder.exec("bsdtar", ["-xf", path.resolve(zhfst), "-C", dir, name])
+  return path.join(dir, name)
+}
+
+/**
+ * Stage the .drb of the speller `name` in `stage`, an empty directory, for
+ * `divvun-runtime bundle`. `configPath` is the language's speller
+ * configuration, which is optional.
+ */
+export async function stageSpeller(
+  stage: string,
+  { name, spellersDir, configPath }: {
+    name: string
+    spellersDir: string
+    configPath: string
+  },
+): Promise<void> {
+  const assets = path.join(stage, "assets")
+  await Deno.mkdir(assets)
+
+  const files = spellerFiles(name)
+  await unpackAcceptor(path.join(spellersDir, files.zhfst), assets)
+  for (const model of ["acceptor", "errmodel"] as const) {
     await Deno.copyFile(
-      path.join(buildDir, directory, name),
-      path.join(assetDir, name),
+      path.join(spellersDir, files[model]),
+      path.join(assets, `${model}.default.dhfst`),
     )
   }
+
+  const script = path.join(stage, "words.pmscript")
+  await Deno.writeTextFile(script, tokeniserScript())
+  await builder.exec("hfst-pmatch2fst", [
+    "--quiet",
+    "--output",
+    path.join(assets, "words.pmhfst"),
+    script,
+  ])
+
   await Deno.copyFile(
     new URL("./speller-pipeline.ts.in", import.meta.url),
     path.join(stage, "pipeline.ts"),
   )
-  await Deno.copyFile(
-    new URL("./spelling.cg3", import.meta.url),
-    path.join(assetDir, "spelling.cg3"),
-  )
   await Deno.writeTextFile(
-    path.join(assetDir, "errors.json"),
-    JSON.stringify({
-      "spelling-error": [{ id: "typo" }],
+    path.join(stage, "config.json"),
+    await Deno.readTextFile(configPath).catch((e) => {
+      if (e instanceof Deno.errors.NotFound) return "{}"
+      throw e
     }),
   )
+  await Deno.copyFile(
+    new URL("./spelling.cg3", import.meta.url),
+    path.join(assets, "spelling.cg3"),
+  )
   await Deno.writeTextFile(
-    path.join(assetDir, "errors-en.ftl"),
+    path.join(assets, "errors.json"),
+    JSON.stringify({ "spelling-error": [{ id: "typo" }] }),
+  )
+  await Deno.writeTextFile(
+    path.join(assets, "errors-en.ftl"),
     "spelling-error = Spelling error\n    .desc = Check the spelling of this word.\n",
   )
+}
+
+/** Bundle `stage` and return the .drb's path in it. */
+export async function bundleSpeller(
+  stage: string,
+  { name, version, locales }: {
+    /** The language's name in manifest.toml. */
+    name: string
+    version: string
+    locales: string[]
+  },
+): Promise<string> {
+  await builder.exec("divvun-runtime", [
+    "bundle",
+    "--type",
+    "spellcheck",
+    "--name",
+    name,
+    "--vers",
+    version,
+    // Left out rather than empty, so that a bundle that declares no regional
+    // variants says nothing about them.
+    ...locales.length > 0 ? ["--locales", locales.join(",")] : [],
+  ], { cwd: stage })
+  return path.join(stage, "bundle.drb")
 }

@@ -131,6 +131,25 @@ export async function metadata(name: string) {
   return result.stdout
 }
 
+/**
+ * Show `body`, Markdown, on the build's page, in place of any earlier
+ * annotation with the same `context`.
+ */
+export async function annotate(
+  style: "success" | "info" | "warning" | "error",
+  context: string,
+  body: string,
+): Promise<void> {
+  await exec("buildkite-agent", [
+    "annotate",
+    "--style",
+    style,
+    "--context",
+    context,
+    body,
+  ])
+}
+
 export const env: Env = getEnv()
 
 let redactedSecrets: SecretsStore | undefined

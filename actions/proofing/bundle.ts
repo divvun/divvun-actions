@@ -1,25 +1,31 @@
-// Build the proofing packages, proofing-<tag>.
+// Build the proofing packages.
 //
-// A proofing package ships a single Divvun Runtime Bundle (.drb), containing
-// spelling and optionally grammar functionality, wrapped per-OS so the desktop
-// consumers (the MacDivvun service and the LibreOffice extension) find it in the
-// unified `proofing` location:
+// A proofing package holds a language's Divvun Runtime Bundles (.drb): its own,
+// <tag>.drb, with spelling and, where the language has it, grammar, and one with
+// spelling alone for each variant, such as crk-Cans.drb in proofing-crk. Every
+// program finds a language by its .drb's name, in one place on each system:
 //
-//   macOS:   outto .app that installs no.divvun.proofing.<tag>.bundle (holding
-//            Contents/Resources/<tag>.drb) into /Library/Services. Both consumers
-//            scan the Services dir and match the no.divvun.proofing. prefix.
-//   Windows: outto .exe that installs <tag>.drb into %ProgramData%\Divvun\Proofing.
-//   Linux:   .pkt.box holding share/divvun/proofing/<tag>.drb, where under a
-//            prefix such as /usr the LibreOffice extension looks for it.
+//   macOS:   outto .app that installs no.divvun.proofing.<tag>.bundle, whose
+//            Contents/Resources holds every .drb, into /Library/Services. The
+//            consumers scan the Services dir and match the no.divvun.proofing.
+//            prefix.
+//   Windows: outto .exe that installs every .drb into
+//            %ProgramData%\Divvun\Proofing.
+//   box:     one .pkt.box for Linux, iOS and Android, holding every .drb in
+//            share/divvun/proofing. On Linux the LibreOffice extension looks
+//            for them there under a prefix such as /usr. The keyboards read
+//            them in place, from the box, so they are stored uncompressed.
 //
-// Each is uploaded as a Pahkat artifact (util/pahkat_artifacts.ts) named
-// for proofing-<tag>. The GitHub release goes on as before Pahkat-3, under
-// the id x-proofing-<tag>: its deploy (pipelines/lang/mod.ts) renames the
-// installers back, and makes its own Linux .pkt.tar.zst from the .drb.
+// The package is named for the repository, proofing-sme, and what it installs
+// for the language, se. Each artifact is uploaded as a Pahkat artifact
+// (util/pahkat_artifacts.ts). The GitHub release has the installers too, and
+// its deploy (pipelines/lang/mod.ts) makes its own Linux .pkt.tar.zst from the
+// .drbs.
 
 import * as path from "@std/path"
 import { makeOuttoInstaller } from "~/actions/outto/lib.ts"
 import macosSign from "~/services/macos-codesign.ts"
+import type { ProofingDrb } from "~/actions/proofing/source.ts"
 import * as target from "~/target.ts"
 import { APP_CODESIGN_ID, codesignBundle } from "~/util/codesign-bundle.ts"
 import { uploadPahkatArtifact } from "~/util/pahkat_artifacts.ts"
@@ -34,25 +40,20 @@ const PROJECT_URL = "http://divvun.no/"
 /** Stable DNS-style bundle prefix the consumers match on. */
 const BUNDLE_PREFIX = "no.divvun.proofing"
 
-export type ProofingTarget = "macos" | "windows" | "linux"
+export type ProofingTarget = "macos" | "windows" | "box"
 
 export type ProofingBundleProps = {
   target: ProofingTarget
-  /** Package id, e.g. proofing-se. */
+  /** Package id, e.g. proofing-sme. */
   packageId: string
-  /**
-   * The id the GitHub release names its assets with, e.g. x-proofing-se,
-   * which the installers are built under, so they are as they always were.
-   */
-  releaseId: string
-  /** BCP-47 tag, e.g. se. Names the .drb and (macOS) the bundle dir. */
+  /** BCP-47 tag, e.g. se. Names the install and (macOS) the bundle dir. */
   langTag: string
   /** Human-readable installer name. */
   name: string
   version: string
   buildNumber: number
-  /** Source .drb (installed/shipped as <tag>.drb). */
-  drbPath: string
+  /** Every .drb of the package, each installed as <name>.drb. */
+  drbs: ProofingDrb[]
 }
 
 export type ProofingBundleOutput = {
@@ -72,8 +73,8 @@ export default async function proofingBundle(
       return await buildMacOS(props)
     case "windows":
       return await buildWindows(props)
-    case "linux":
-      return await buildLinux(props)
+    case "box":
+      return await buildBox(props)
   }
 }
 
@@ -91,8 +92,8 @@ export function macosManifest(
   const bundleName = macosBundleName(props)
   return new OuttoBuilder(stage, "macos")
     // outto requires a reverse-DNS package id (must contain a dot). The
-    // proofing-<tag> package id lives in the artifact filename only; this
-    // matches the bundle's CFBundleIdentifier.
+    // package's own id lives in the artifact filename only; this matches the
+    // bundle's CFBundleIdentifier.
     .id(`${BUNDLE_PREFIX}.${props.langTag}`)
     .name(props.name)
     .version(props.version)
@@ -110,22 +111,28 @@ export function macosManifest(
     })
 }
 
+/** Make the proofing bundle in `stage`, unsigned, and return its path. */
+export async function makeMacosBundle(
+  stage: string,
+  props: ProofingBundleProps,
+): Promise<string> {
+  const bundleDir = path.join(stage, macosBundleName(props))
+  const resourcesDir = path.join(bundleDir, "Contents", "Resources")
+  await Deno.mkdir(resourcesDir, { recursive: true })
+  await stageDrbs(resourcesDir, props)
+  await Deno.writeTextFile(
+    path.join(bundleDir, "Contents", "Info.plist"),
+    bundleInfoPlist(props.langTag, props.version, props.buildNumber),
+  )
+  return bundleDir
+}
+
 async function buildMacOS(
   props: ProofingBundleProps,
 ): Promise<ProofingBundleOutput> {
   using stage = await makeTempDir({ prefix: "outto-proofing-mac-" })
 
-  const bundleDir = path.join(stage.path, macosBundleName(props))
-  const resourcesDir = path.join(bundleDir, "Contents", "Resources")
-  await Deno.mkdir(resourcesDir, { recursive: true })
-  await Deno.copyFile(
-    props.drbPath,
-    path.join(resourcesDir, `${props.langTag}.drb`),
-  )
-  await Deno.writeTextFile(
-    path.join(bundleDir, "Contents", "Info.plist"),
-    bundleInfoPlist(props.langTag, props.version, props.buildNumber),
-  )
+  const bundleDir = await makeMacosBundle(stage.path, props)
 
   // Sign the bundle before outto packages it, so the signature is preserved.
   await codesignBundle(bundleDir, APP_CODESIGN_ID)
@@ -133,7 +140,7 @@ async function buildMacOS(
   const configPath = path.join(stage.path, "outto.toml")
   await macosManifest(stage.path, props).write(configPath)
 
-  const outputName = `${props.releaseId}_${props.version}_noarch-macos.app`
+  const outputName = `${props.packageId}_${props.version}_noarch-macos.app`
   const outputPath = path.resolve(outputName)
 
   const result = await makeOuttoInstaller({
@@ -152,15 +159,13 @@ async function buildMacOS(
   await Ditto.zipApp(result.path, uploadPath)
   logger.debug(`Zipped .app for upload: ${uploadPath}`)
 
-  const artifact = await uploadPahkatArtifact(props.packageId, uploadPath, {
-    name: pahkatName(props, uploadPath),
-  })
+  const artifact = await uploadPahkatArtifact(props.packageId, uploadPath)
   return { payloadPath: artifact, unsigned: false }
 }
 
 // ── Windows ──────────────────────────────────────────────────────────────────
 
-/** The manifest of the installer that packages the .drb in `stage`. */
+/** The manifest of the installer that packages the .drbs in `stage`. */
 export function windowsManifest(
   stage: string,
   props: ProofingBundleProps,
@@ -168,10 +173,10 @@ export function windowsManifest(
   // Install into the shared %ProgramData%\Divvun\Proofing dir (#{commonappdata}
   // = %ProgramData%). removeAppDirOnUninstall stays false so removing one
   // language leaves the shared dir (and other languages' .drb) intact; outto
-  // still removes the tracked <tag>.drb file itself.
-  return new OuttoBuilder(stage, "windows")
+  // still removes the .drb files it tracks.
+  const installer = new OuttoBuilder(stage, "windows")
     // outto requires a reverse-DNS package id (must contain a dot). The
-    // proofing-<tag> package id lives in the artifact filename only.
+    // package's own id lives in the artifact filename only.
     .id(`${BUNDLE_PREFIX}.${props.langTag}`)
     .name(props.name)
     .version(props.version)
@@ -190,11 +195,14 @@ export function windowsManifest(
       path: "#{app}",
       permissions: [{ identity: "*S-1-15-2-1", access: "read_execute" }],
     })
-    .file({
-      source: `${props.langTag}.drb`,
+  for (const { name } of props.drbs) {
+    installer.file({
+      source: `${name}.drb`,
       dest: "#{app}",
       overwrite: "always",
     })
+  }
+  return installer
 }
 
 async function buildWindows(
@@ -202,15 +210,12 @@ async function buildWindows(
 ): Promise<ProofingBundleOutput> {
   using stage = await makeTempDir({ prefix: "outto-proofing-win-" })
 
-  await Deno.copyFile(
-    props.drbPath,
-    path.join(stage.path, `${props.langTag}.drb`),
-  )
+  await stageDrbs(stage.path, props)
 
   const configPath = path.join(stage.path, "outto.toml")
   await windowsManifest(stage.path, props).write(configPath)
 
-  const outputName = `${props.releaseId}_${props.version}_noarch-windows.exe`
+  const outputName = `${props.packageId}_${props.version}_noarch-windows.exe`
   const outputPath = path.resolve(outputName)
 
   // Sign command: existing divvun-actions.bat wraps signtool.
@@ -233,7 +238,7 @@ async function buildWindows(
     )
     logger.warning("Retrying outto build without signing...")
     const unsignedOutput = path.resolve(
-      `${props.releaseId}_${props.version}_noarch-windows.UNSIGNED.exe`,
+      `${props.packageId}_${props.version}_noarch-windows.UNSIGNED.exe`,
     )
     result = await makeOuttoInstaller({
       configPath,
@@ -243,28 +248,35 @@ async function buildWindows(
     })
   }
 
-  const artifact = await uploadPahkatArtifact(props.packageId, result.path, {
-    name: pahkatName(props, result.path),
-  })
+  const artifact = await uploadPahkatArtifact(props.packageId, result.path)
   return { payloadPath: artifact, unsigned: result.unsigned }
 }
 
-// ── Linux ────────────────────────────────────────────────────────────────────
+// ── Linux, iOS and Android ───────────────────────────────────────────────────
 
-async function buildLinux(
+/** Pack the .drbs into the package's box, `archive`. */
+export async function makeProofingBox(
+  archive: string,
   props: ProofingBundleProps,
-): Promise<ProofingBundleOutput> {
-  const outputName = `${props.packageId}_${props.version}_noarch-linux.pkt.box`
-  const outputPath = path.resolve(outputName)
-  await createPktBox(outputPath, {
+): Promise<void> {
+  await createPktBox(archive, {
     pkg: props.packageId,
     version: props.version,
-    files: [{
-      path: props.drbPath,
-      at: `share/divvun/proofing/${props.langTag}.drb`,
-    }],
+    files: props.drbs.map(({ name, path }) => ({
+      path,
+      at: `share/divvun/proofing/${name}.drb`,
+      stored: true,
+    })),
   })
-  logger.debug(`Created Linux proofing package at ${outputPath}`)
+}
+
+async function buildBox(
+  props: ProofingBundleProps,
+): Promise<ProofingBundleOutput> {
+  const outputName = `${props.packageId}_${props.version}_noarch.pkt.box`
+  const outputPath = path.resolve(outputName)
+  await makeProofingBox(outputPath, props)
+  logger.debug(`Created the proofing box at ${outputPath}`)
 
   const artifact = await uploadPahkatArtifact(props.packageId, outputPath)
   return { payloadPath: artifact, unsigned: false }
@@ -272,13 +284,14 @@ async function buildLinux(
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-/** An installer's name in the Pahkat release: its own, for proofing-<tag>. */
-function pahkatName(props: ProofingBundleProps, file: string): string {
-  const name = path.basename(file)
-  if (!name.startsWith(`${props.releaseId}_`)) {
-    throw new Error(`${name} is not named for ${props.releaseId}`)
+/** Copy the package's .drbs into `dir`, each under its own name. */
+async function stageDrbs(
+  dir: string,
+  { drbs }: ProofingBundleProps,
+): Promise<void> {
+  for (const { name, path: drb } of drbs) {
+    await Deno.copyFile(drb, path.join(dir, `${name}.drb`))
   }
-  return `${props.packageId}${name.slice(props.releaseId.length)}`
 }
 
 /**

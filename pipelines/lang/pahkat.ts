@@ -1,14 +1,14 @@
-// A lang-* build's Pahkat package, main/proofing-<tag>, published to the
-// Pahkat server beside the build's GitHub releases. Spellers are not
+// A lang-* build's Pahkat package, main/proofing-<repository>, published to
+// the Pahkat server beside the build's GitHub releases. Spellers are not
 // Pahkat-3 packages: proofing does their work, spelling always and grammar
 // where the language has it.
 
 import { getAutonym, init as initIso639 } from "@divvun/iso639"
-import * as toml from "@std/toml"
-import { proofingLocales, proofingPackage } from "~/actions/proofing/source.ts"
+import { proofingPackage, servedTags } from "~/actions/proofing/source.ts"
 import {
-  deriveLangTag,
-  type SpellerManifest,
+  deriveProofingTag,
+  proofingPackageId,
+  readSpellerManifest,
 } from "~/actions/speller/manifest.ts"
 import * as builder from "~/builder.ts"
 import { GitHub } from "~/util/github.ts"
@@ -21,7 +21,11 @@ import {
   repositoryLicense,
 } from "~/util/pahkat.ts"
 import { makeTempDir } from "~/util/temp.ts"
-import { pahkatSkipReasonForBuild, readProofingSource } from "./mod.ts"
+import {
+  pahkatSkipReasonForBuild,
+  proofingDrbs,
+  readProofingSource,
+} from "./mod.ts"
 
 /**
  * Whom a GiellaLT release names as its authors, which its sources do not
@@ -47,17 +51,11 @@ function proofingArtifacts(langTag: string): ArtifactSource[] {
       outtoId,
     },
     {
-      name: "*_noarch-linux.pkt.box",
+      name: "*_noarch.pkt.box",
       kind: "box",
-      os: ["linux"],
+      os: ["linux", "ios", "android"],
     },
   ]
-}
-
-async function readManifest(): Promise<SpellerManifest> {
-  return toml.parse(
-    await Deno.readTextFile("manifest.toml"),
-  ) as unknown as SpellerManifest
 }
 
 /**
@@ -80,9 +78,8 @@ async function skipReason(): Promise<string | null> {
 }
 
 /**
- * Publish the proofing release a proofing tag or main build made, as
- * main/proofing-<tag>, `<tag>` the language's tag. Its version is the one
- * its artifacts carry.
+ * Publish the proofing release a proofing tag or main build made. Its version
+ * is the one its artifacts carry.
  */
 export async function runProofingPahkatPublish() {
   const skip = await skipReason()
@@ -91,9 +88,9 @@ export async function runProofingPahkatPublish() {
     return
   }
 
-  const langTag = deriveLangTag()
-  const id = `proofing-${langTag}`
-  const manifest = await readManifest()
+  const langTag = deriveProofingTag()
+  const id = proofingPackageId()
+  const manifest = await readSpellerManifest()
   const info = proofingPackage(await readProofingSource(), manifest)
 
   using dir = await makeTempDir({ prefix: "pahkat-proofing-" })
@@ -106,12 +103,12 @@ export async function runProofingPahkatPublish() {
   await publishRelease({
     package: id,
     version: oneVersion(artifacts, id),
-    tag: builder.env.tag || `x-proofing-${langTag}/dev-latest`,
+    tag: builder.env.tag || `${id}/dev-latest`,
     metadata: {
       names: { en: await proofingName(langTag, info.name) },
       authors: GIELLALT_AUTHORS,
       ...await repositoryLicense(),
-      languages: [...new Set([langTag, ...proofingLocales(manifest)])],
+      languages: servedTags(await proofingDrbs(), manifest),
       tags: ["cat:proofing"],
     },
     artifacts,

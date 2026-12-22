@@ -22,4 +22,5 @@ export const {
   ciKey,
   pahkatUploadToken,
   group,
+  annotate,
 } = buildkite

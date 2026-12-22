@@ -1,3 +1,4 @@
+import * as toml from "@std/toml"
 import * as builder from "~/builder.ts"
 import logger from "~/util/log.ts"
 
@@ -43,6 +44,36 @@ export type SpellerManifest = {
   }
 }
 
+export async function readSpellerManifest(): Promise<SpellerManifest> {
+  return toml.parse(
+    await Deno.readTextFile("manifest.toml"),
+  ) as unknown as SpellerManifest
+}
+
+/**
+ * What a language's proofing package is called, on Pahkat and in its GitHub
+ * releases: after the repository, `proofing-sme` for lang-sme.
+ */
+export function proofingPackageId(): string {
+  return builder.env.repoName.replace(/^lang-/, "proofing-")
+}
+
+/**
+ * The language tag that package installs its .drb, its macOS bundle and itself
+ * under: `se` for lang-sme, and `et-x-plamk` for lang-est-x-plamk, private-use
+ * part and all. Nothing else makes a tag of the repository's name.
+ */
+export function deriveProofingTag(): string {
+  const [, privateUse = ""] = builder.env.repoName.match(/^lang-[^-]+(-.+)$/) ??
+    []
+  return deriveLangTag() + privateUse
+}
+
+/**
+ * The tag a language's spellers go by, which its old speller packages install
+ * under. It drops the private-use part of the repository's name: `et` for
+ * lang-est-x-plamk.
+ */
 export function deriveLangTag() {
   logger.info("repoName", builder.env.repoName)
   const lang = builder.env.repoName.split("lang-")[1]?.split("-")[0]
