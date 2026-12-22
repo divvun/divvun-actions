@@ -2,9 +2,11 @@ import * as fs from "@std/fs"
 import * as path from "@std/path"
 import * as builder from "~/builder.ts"
 import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
+import { phonesGroup } from "~/pipelines/divvun-runtime-phones.ts"
 import * as targetModule from "~/target.ts"
 import { assetFileName, assetStem } from "~/util/asset_name.ts"
 import { GitHub } from "~/util/github.ts"
+import { mobileRelease } from "~/util/mobile_packages.ts"
 import { Tar, versionAsDev, Zip } from "~/util/shared.ts"
 import { makeTempDir } from "~/util/temp.ts"
 import { createSignedChecksums, release } from "~/util/hash.ts"
@@ -107,6 +109,15 @@ export async function pipelineDivvunRuntime() {
 
   if (typeof version !== "string") {
     throw new Error("Could not determine version from Cargo.toml")
+  }
+
+  // The phone packages are released on their own, and their tag builds nothing
+  // else.
+  if (mobileRelease(builder.env.tag) != null) {
+    const release: BuildkitePipeline = {
+      steps: [phonesGroup(command, version)],
+    }
+    return release
   }
 
   const buildSteps: CommandStep[] = []
@@ -344,6 +355,8 @@ export async function pipelineDivvunRuntime() {
       steps: uiBuildSteps,
     })
   }
+
+  if (!isRelease) groups.push(phonesGroup(command, version))
 
   const pipeline: BuildkitePipeline = { steps: groups }
 

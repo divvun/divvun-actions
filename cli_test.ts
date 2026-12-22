@@ -44,6 +44,8 @@ const GENERATED = [
   ["divvun-actions-build-image", "alpine", "push"],
   ["divvun-actions-build-image", "windows-vsbase", "push"],
   ["divvun-runtime-publish"],
+  ["divvun-runtime-swift-publish"],
+  ["divvun-runtime-maven-publish"],
   ["divvun-speech-py-export"],
   ["divvun-wind-installer"],
   ["divvun-wind-publish"],
