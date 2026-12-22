@@ -19,9 +19,8 @@ const REFRESH = "2026-12-22"
 /**
  * Install Rust hfst from divvun/hfst-rs `dev-latest`.
  *
- * Deliberately staged in /opt/divvun/bin and **not** added to PATH: the apt
- * `hfst` package installed by the lang pipelines still owns the default tool
- * names. Opt in per-step with `export PATH=/opt/divvun/bin:$PATH`.
+ * In /opt/divvun/bin and off PATH: a step that wants it puts that first on
+ * PATH itself, as `useRustToolchain` in actions/lang/common.ts does.
  *
  * dev-latest asset names embed a -dev.<timestamp>+build.<n> suffix so we
  * resolve the URL through the GitHub API rather than guessing it.

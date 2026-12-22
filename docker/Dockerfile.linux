@@ -13,11 +13,10 @@ ENV ANDROID_NDK_HOME="/root/Android/sdk/ndk/30.0.16248370"
 ENV PYTHONUNBUFFERED="1"
 ENV CARGO_TERM_COLOR="always"
 
-# ubuntu: Finnish mirror + amd64 only + apertium nightly
+# ubuntu: Finnish mirror + amd64 only
 RUN sed -i 's/archive\.ubuntu/fi\.archive\.ubuntu/g' /etc/apt/sources.list.d/ubuntu.sources && \
     sed -i 's/security\.ubuntu/fi\.archive\.ubuntu/g' /etc/apt/sources.list.d/ubuntu.sources && \
-    sed -i '/^Types:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources && \
-    curl -fsSL https://apertium.projectjj.com/apt/install-nightly.sh | bash
+    sed -i '/^Types:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
 
 # apt repo: LLVM
 RUN curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm-archive-keyring.gpg && \
@@ -40,7 +39,6 @@ RUN install -m 0755 -d /etc/apt/keyrings && \
 # System packages (apt)
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    apertium-all-dev \
     bc \
     bison \
     build-essential \
@@ -48,7 +46,6 @@ RUN apt-get update && \
     cmake \
     containerd.io \
     curl \
-    divvun-gramcheck \
     docker-buildx-plugin \
     docker-ce \
     docker-ce-cli \
@@ -72,12 +69,19 @@ RUN apt-get update && \
     pipx \
     pkg-config \
     protobuf-compiler \
-    python3-gtgramtools \
-    python3-gtmorphtest \
     rsync \
     socat \
     tree \
     unzip \
+    zip \
+    autoconf \
+    automake \
+    gawk \
+    icu-devtools \
+    libcg3-dev \
+    libxml2-utils \
+    perl \
+    xz-utils \
     clang-23 \
     clang-format-23 \
     clang-tidy-23 \

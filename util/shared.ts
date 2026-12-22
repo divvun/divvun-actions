@@ -50,51 +50,6 @@ function env() {
   }
 }
 
-export class Apt {
-  static async update(requiresSudo: boolean) {
-    if (requiresSudo) {
-      await builder.exec("sudo", ["apt-get", "-qy", "update"], {
-        env: env(),
-      })
-    } else {
-      await builder.exec("apt-get", ["-qy", "update"], { env: env() })
-    }
-  }
-
-  static async install(packages: string[], requiresSudo: boolean) {
-    if (requiresSudo) {
-      await builder.exec(
-        "sudo",
-        ["apt-get", "install", "-qfy", ...packages],
-        { env: env() },
-      )
-    } else {
-      await builder.exec("apt-get", ["install", "-qfy", ...packages], {
-        env: env(),
-      })
-    }
-  }
-}
-
-export class Pip {
-  static async install(packages: string[]) {
-    await builder.exec("pip3", ["install", "--user", ...packages], {
-      env: env(),
-    })
-    builder.addPath(path.join(Deno.env.get("HOME")!, ".local", "bin"))
-  }
-}
-
-export class Pipx {
-  static async ensurepath() {
-    await builder.exec("pipx", ["ensurepath"], { env: env() })
-  }
-
-  static async install(packages: string[]) {
-    await builder.exec("pipx", ["install", ...packages], { env: env() })
-  }
-}
-
 export class Powershell {
   static async runScript(
     script: string,
@@ -901,30 +856,6 @@ export class PahkatUploader {
         apiKey: secrets.pahkatApiKey,
       })
     },
-  }
-}
-
-// Since some state remains after the builds, don't grow known_hosts infinitely
-const CLEAR_KNOWN_HOSTS_SH = `\
-mkdir -pv ~/.ssh
-ssh-keyscan github.com | tee -a ~/.ssh/known_hosts
-cat ~/.ssh/known_hosts | sort | uniq > ~/.ssh/known_hosts.new
-mv ~/.ssh/known_hosts.new ~/.ssh/known_hosts
-`
-
-export class Ssh {
-  static async cleanKnownHosts() {
-    await Bash.runScript(CLEAR_KNOWN_HOSTS_SH)
-  }
-}
-
-const PROJECTJJ_NIGHTLY_SH = `\
-wget -q https://apertium.projectjj.com/apt/install-nightly.sh -O install-nightly.sh && bash install-nightly.sh
-`
-
-export class ProjectJJ {
-  static async addNightlyToApt(requiresSudo: boolean) {
-    await Bash.runScript(PROJECTJJ_NIGHTLY_SH, { sudo: requiresSudo })
   }
 }
 

@@ -31,7 +31,7 @@ import {
   rsigncode,
   rust,
   thfstTools,
-  ubuntuFinnishMirrorWithApertium,
+  ubuntuFinnishMirror,
   uv,
   uvPython,
   vulkanSdk,
@@ -60,6 +60,27 @@ const CLANG_PACKAGES = [
   `python3-clang-${LLVM}`,
 ]
 
+/**
+ * What giella-core and the languages build and test with, besides the tools
+ * that actions/lang/common.ts installs and the ones listed below for more than
+ * them: configure stops without most of these.
+ */
+const GIELLA_PACKAGES = [
+  "autoconf",
+  "automake",
+  // awk's gensub, which mawk lacks
+  "gawk",
+  // uconv
+  "icu-devtools",
+  // cg3.pc: a language that finds one makes its release grammar with
+  // `vislcg3 --nrules-v`, and otherwise with giella-core's gc-release.awk
+  "libcg3-dev",
+  // xmllint
+  "libxml2-utils",
+  "perl",
+  "xz-utils",
+]
+
 const TAURI_GTK_PACKAGES = [
   "libwebkit2gtk-4.1-dev",
   "libgtk-3-dev",
@@ -86,7 +107,6 @@ export default defineImage({
   },
   aptPackages: [
     // Build essentials & general dev tools
-    "apertium-all-dev",
     "bc",
     "bison",
     "build-essential",
@@ -94,7 +114,6 @@ export default defineImage({
     "cmake",
     "containerd.io",
     "curl",
-    "divvun-gramcheck",
     "docker-buildx-plugin",
     "docker-ce",
     "docker-ce-cli",
@@ -118,19 +137,19 @@ export default defineImage({
     "pipx",
     "pkg-config",
     "protobuf-compiler",
-    "python3-gtgramtools",
-    "python3-gtmorphtest",
     "rsync",
     "socat",
     "tree",
     "unzip",
+    "zip",
+    ...GIELLA_PACKAGES,
     ...CLANG_PACKAGES,
     ...TAURI_GTK_PACKAGES,
   ],
   // Run BEFORE the big apt install so third-party packages (LLVM, Kitware cmake,
-  // Docker, apertium, divvun) are available for resolution.
+  // Docker) are available for resolution.
   preInstall: [
-    ubuntuFinnishMirrorWithApertium(),
+    ubuntuFinnishMirror(),
     aptRepo({
       name: "LLVM",
       keyUrl: "https://apt.llvm.org/llvm-snapshot.gpg.key",
