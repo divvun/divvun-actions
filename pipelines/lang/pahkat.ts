@@ -4,6 +4,7 @@
 // where the language has it.
 
 import { getAutonym, init as initIso639 } from "@divvun/iso639"
+import { requireLicence } from "~/actions/lang/licence.ts"
 import { proofingPackage, servedTags } from "~/actions/proofing/source.ts"
 import {
   deriveProofingTag,
@@ -82,6 +83,8 @@ async function skipReason(): Promise<string | null> {
  * is the one its artifacts carry.
  */
 export async function runProofingPahkatPublish() {
+  requireLicence()
+
   const skip = await skipReason()
   if (skip) {
     logger.info(`Not publishing proofing to Pahkat: ${skip}`)
@@ -107,7 +110,10 @@ export async function runProofingPahkatPublish() {
     metadata: {
       names: { en: await proofingName(langTag, info.name) },
       authors: GIELLALT_AUTHORS,
-      ...await repositoryLicense(),
+      ...await repositoryLicense({
+        stated: manifest.package.license,
+        stateIn: 'manifest.toml, as `license = "<identifier>"` under [package]',
+      }),
       languages: servedTags(await proofingDrbs(), manifest),
       tags: ["cat:proofing"],
     },

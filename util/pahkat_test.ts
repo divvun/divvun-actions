@@ -1,11 +1,16 @@
-import { equal, rejects } from "node:assert/strict"
+import { deepEqual, equal, rejects } from "node:assert/strict"
+import * as path from "@std/path"
+import { makeTempDir } from "~/util/temp.ts"
 
 Deno.env.set("BUILDKITE", "true")
 Deno.env.set("BUILDKITE_REPO", "git@github.com:divvun/pahkat-next.git")
 Deno.env.set("BUILDKITE_BRANCH", "main")
 Deno.env.delete("BUILDKITE_PLUGINS")
 
-const { waitUntilServing } = await import("~/util/pahkat.ts")
+const builder = await import("~/builder.ts")
+const { repositoryLicense, waitUntilServing } = await import(
+  "~/util/pahkat.ts"
+)
 const { pipelinePahkatServer } = await import("~/pipelines/pahkat-server.ts")
 
 const COMMIT = "9325eeee505eefeb7bf74650388070a828b78a79"
@@ -70,4 +75,61 @@ Deno.test("the CLI is published only after the server's image is pinned", () => 
   const publish = steps.find((step) => step.label === "Publish CLI to Pahkat")
   equal(bump?.key != null, true)
   equal((publish?.depends_on as string[]).includes(bump!.key!), true)
+})
+
+// A stand-in for gh on PATH that answers as GitHub does.
+Deno.test({
+  name: "a release takes the licence GitHub knows, or the one stated, or none",
+  ignore: Deno.build.os === "windows",
+  fn: async () => {
+    using bin = await makeTempDir({ prefix: "licence-api-test-" })
+    const github = async (script: string) =>
+      await Deno.writeTextFile(
+        path.join(bin.path, "gh"),
+        `#!/bin/sh\n${script}\n`,
+        { mode: 0o755 },
+      )
+    const knows = (spdx: string) =>
+      `echo '{"path": "LICENSE", "license": {"spdx_id": "${spdx}"}}'`
+    const licenseUrl =
+      `https://github.com/divvun/pahkat-next/blob/${COMMIT}/LICENSE`
+    const stateIn = "manifest.toml, under [package]"
+    const { commit } = builder.env
+    const oldPath = Deno.env.get("PATH")!
+    builder.env.commit = COMMIT
+    Deno.env.set("PATH", `${bin.path}:${oldPath}`)
+    try {
+      await github(knows("GPL-3.0"))
+      deepEqual(await repositoryLicense({ stateIn }), {
+        license: "GPL-3.0",
+        licenseUrl,
+      })
+
+      await github(knows("NOASSERTION"))
+      deepEqual(
+        await repositoryLicense({ stated: "AGPL-3.0-or-later", stateIn }),
+        { license: "AGPL-3.0-or-later", licenseUrl },
+      )
+      await rejects(
+        repositoryLicense({ stateIn }),
+        /does not recognise the one in LICENSE of divvun\/pahkat-next\. State its SPDX identifier in manifest\.toml, under \[package\]/,
+      )
+
+      await github("echo 'gh: Not Found (HTTP 404)' >&2; exit 1")
+      deepEqual(await repositoryLicense({ stated: "MIT" }), { license: "MIT" })
+      await rejects(
+        repositoryLicense({ stateIn }),
+        /finds none in divvun\/pahkat-next\. State/,
+      )
+
+      await github("echo 'gh: Bad credentials (HTTP 401)' >&2; exit 1")
+      await rejects(
+        repositoryLicense({ stated: "MIT" }),
+        /Could not ask GitHub/,
+      )
+    } finally {
+      builder.env.commit = commit
+      Deno.env.set("PATH", oldPath)
+    }
+  },
 })

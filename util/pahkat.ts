@@ -306,36 +306,44 @@ export async function downloadArtifacts(
 }
 
 /**
- * The licence GitHub recognises in the repository being built, as an SPDX
- * id, and its file at the commit being built.
+ * The repository's licence, as an SPDX expression, and its file at the commit
+ * being built: `stated`, where the repository says it itself, and otherwise
+ * the one GitHub recognises. `stateIn` says where it could, for the error.
  */
-export async function repositoryLicense(): Promise<
-  Pick<Metadata, "license" | "licenseUrl">
-> {
+export async function repositoryLicense(
+  { stated, stateIn }: { stated?: string; stateIn?: string } = {},
+): Promise<Pick<Metadata, "license" | "licenseUrl">> {
   const repo = builder.env.repoPath
   const { code, stdout, stderr } = await ghWithRetry(
     ["api", `repos/${repo}/license`],
     { capture: true },
   )
-  if (code !== 0 && /HTTP 404/.test(stderr)) {
-    throw ExpectedError.create(`GitHub finds no licence in ${repo}`)
-  }
-  if (code !== 0) {
+  const found = code === 0
+  if (!found && !/HTTP 404/.test(stderr)) {
     throw new Error(`Could not ask GitHub for ${repo}'s licence: ${stderr}`)
   }
-  const answer = JSON.parse(new TextDecoder().decode(stdout)) as {
-    path?: string
-    license?: { spdx_id?: string | null } | null
-  }
-  const spdx = answer.license?.spdx_id
-  if (!spdx || spdx === "NOASSERTION" || !answer.path) {
+  const answer = found
+    ? JSON.parse(new TextDecoder().decode(stdout)) as {
+      path?: string
+      license?: { spdx_id?: string | null } | null
+    }
+    : {}
+  const recognised = answer.license?.spdx_id
+  const license = stated ??
+    (recognised === "NOASSERTION" ? undefined : recognised)
+  if (!license) {
     throw ExpectedError.create(
-      `GitHub does not recognise the licence in ${repo}, so its releases cannot name one`,
+      `A release has to name its licence, and GitHub ` +
+        (answer.path
+          ? `does not recognise the one in ${answer.path} of ${repo}`
+          : `finds none in ${repo}`) +
+        (stateIn ? `. State its SPDX identifier in ${stateIn}` : ""),
     )
   }
+  if (!answer.path) return { license }
   const file = answer.path.split("/").map(encodeURIComponent).join("/")
   return {
-    license: spdx,
+    license,
     licenseUrl: `https://github.com/${repo}/blob/${builder.env.commit}/${file}`,
   }
 }

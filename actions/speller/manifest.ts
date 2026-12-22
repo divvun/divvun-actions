@@ -25,6 +25,11 @@ export type SpellerManifest = {
     description: { [lang: string]: string }
   }
   package: {
+    /**
+     * The repository's licence as an SPDX expression, for one GitHub does not
+     * recognise, such as a licence with terms of its own added.
+     */
+    license?: string
     speller: {
       name: string
       version: string

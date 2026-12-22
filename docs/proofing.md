@@ -96,12 +96,21 @@ supply test words.
 
 A step that fails fails the build; none is `soft_fail`. What it holds back:
 
-| Fails                                                                                         | Holds back                                               | Does not hold back                               |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------ |
-| `proofing-tools`: an agent's hfst, cg3 or divvun-runtime is too old                           | every step that makes a `.drb`                           | the speller release                              |
-| `grammar-build` or `proofing-build`, the check included                                       | the proofing package, and for grammar the teaksta bundle | the speller release                              |
-| One installer or the box                                                                      | the Pahkat release; an installer also the GitHub one     | the other two, and the speller release           |
-| `proofing-pahkat-publish`: the server does not answer, or the release cannot name its licence | nothing                                                  | the GitHub releases. Run the step again for them |
+| Fails                                                                                         | Holds back                                                      | Does not hold back                               |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------ |
+| `proofing-tools`: an agent's hfst, cg3 or divvun-runtime is too old                           | every step that makes a `.drb`                                  | the speller release                              |
+| `grammar-build` or `proofing-build`, the check included                                       | the proofing package, and for grammar the teaksta bundle        | the speller release                              |
+| One installer or the box                                                                      | the Pahkat release; an installer also the GitHub one            | the other two, and the speller release           |
+| `proofing-pahkat-publish`: the server does not answer, or the release cannot name its licence | nothing                                                         | the GitHub releases. Run the step again for them |
+| No licence: no LICENSE, or the template's with `__FIXME__` in it (`actions/lang/licence.ts`)  | every release of the repository. Each deploy step fails with it | building and testing                             |
+
+A repository whose licence GitHub does not recognise can say what it is in
+`manifest.toml`, which the Pahkat release then goes by:
+
+```toml
+[package]
+license = "AGPL-3.0-only"
+```
 
 Private repositories, and those named `-x-private` or `-x-sensitive`, make
 GitHub releases but are not published to Pahkat, and that is no failure.

@@ -73,6 +73,50 @@ Deno.test("a tag for a release there are no more of is refused, for the proofing
   }
 })
 
+Deno.test("without a licence every deploy step fails, and nothing else does", async () => {
+  const { branch, tag, repoName } = builder.env
+  const cwd = Deno.cwd()
+  using root = await makeTempDir({ prefix: "no-licence-" })
+  try {
+    Deno.chdir(root.path)
+    await Deno.writeTextFile(
+      ".build-config.yml",
+      `build:
+  analysers: true
+  spellers: true
+  grammar-checkers: true
+  tts-textproc: true
+  teaksta-bundle: true
+`,
+    )
+    Object.assign(builder.env, {
+      branch: "main",
+      tag: undefined,
+      repoName: "lang-sme",
+    })
+    for (const licence of [null, "GPL"]) {
+      if (licence) await Deno.writeTextFile("LICENSE", licence)
+      const steps = (await pipelineLang()).steps.flatMap((step) =>
+        "steps" in step ? step.steps as CommandStep[] : [step as CommandStep]
+      )
+      const releases = steps.filter((step) =>
+        /-deploy|pahkat-publish/.test(String(step.command))
+      )
+      strictEqual(releases.length, 6)
+      for (const step of steps) {
+        strictEqual(
+          step.env?.DIVVUN_NO_LICENCE != null,
+          !licence && releases.includes(step),
+          String(step.command),
+        )
+      }
+    }
+  } finally {
+    Deno.chdir(cwd)
+    Object.assign(builder.env, { branch, tag, repoName })
+  }
+})
+
 Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags", async () => {
   const cwd = Deno.cwd()
   const root = (await makeTempDir({ prefix: "proofing-dag-" })).path

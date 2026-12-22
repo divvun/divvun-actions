@@ -21,6 +21,11 @@ import langAnalyserBuild, {
 } from "~/actions/lang/build-analyser.ts"
 import langGrammarBuild from "~/actions/lang/build-grammar.ts"
 import { runLangDocsPublish } from "~/actions/lang/docs-publish.ts"
+import {
+  missingLicence,
+  NO_LICENCE,
+  requireLicence,
+} from "~/actions/lang/licence.ts"
 import langSpellerBuild, {
   DESKTOP_ZHFST,
   MOBILE_ZHFST,
@@ -391,6 +396,8 @@ function isPrerelease(version: string): boolean {
 }
 
 export async function runLangDeploy() {
+  requireLicence()
+
   const isSpellerReleaseTag = SPELLER_RELEASE_TAG.test(builder.env.tag ?? "")
   const isMainBranch = builder.env.branch === "main"
 
@@ -735,6 +742,8 @@ export async function runLangProofingBundle(
 }
 
 export async function runLangProofingDeploy() {
+  requireLicence()
+
   const isProofingReleaseTag = PROOFING_RELEASE_TAG.test(builder.env.tag ?? "")
   const isMainBranch = builder.env.branch === "main"
 
@@ -854,6 +863,8 @@ export async function runLangProofingDeploy() {
 }
 
 export async function runLangTtsTextprocDeploy() {
+  requireLicence()
+
   const isTtsReleaseTag = TTS_TEXTPROC_RELEASE_TAG.test(builder.env.tag ?? "")
   const isMainBranch = builder.env.branch === "main"
 
@@ -965,6 +976,8 @@ export async function runLangTtsTextprocDeploy() {
 }
 
 export async function runLangTeakstaBundleDeploy() {
+  requireLicence()
+
   const isTeakstaReleaseTag = TEAKSTA_RELEASE_TAG.test(builder.env.tag ?? "")
   const isMainBranch = builder.env.branch === "main"
 
@@ -1080,6 +1093,8 @@ export async function runLangTeakstaBundleDeploy() {
  * `analyser-<lang>/vX.Y.Z` or `analyser-<lang>/dev-latest` from main.
  */
 export async function runLangAnalyserDeploy() {
+  requireLicence()
+
   const tag = builder.env.tag
   const isAnalyserReleaseTag = ANALYSER_RELEASE_TAG.test(tag ?? "")
   if (!isAnalyserReleaseTag && builder.env.branch !== "main") {
@@ -1611,6 +1626,16 @@ export async function pipelineLang() {
         queue: "linux",
       },
     }))
+  }
+
+  const noLicence = deploySteps.length > 0 ? await missingLicence() : null
+  if (noLicence) {
+    await builder.annotate("error", "no-licence", noLicence).catch((e) =>
+      logger.warning(`Could not annotate the build: ${e}`)
+    )
+    for (const step of deploySteps) {
+      step.env = { ...step.env, [NO_LICENCE]: noLicence }
+    }
   }
 
   // Construct pipeline with phase-based groups
