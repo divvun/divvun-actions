@@ -88,6 +88,12 @@ export type PackageChannels = {
 
 export type StatusEntry = {
   maturity: string
+  /**
+   * Whether a language's proofing bundle, which its `proofing-<repository>`
+   * package has, checks grammar beside spelling. Only a lang- repository has
+   * it, and not one whose build configuration could not be read.
+   */
+  grammar?: boolean
   packages?: Record<string, PackageChannels>
 }
 

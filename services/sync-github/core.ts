@@ -139,11 +139,13 @@ export async function syncAndFix(
 }
 
 /**
- * Write status.json file with maturity and package version information
+ * Write status.json file with maturity and package version information, and
+ * which languages check grammar (`grammarByRepo`).
  */
 export async function writeStatusJson(
   results: SyncStatus[],
   releasesByRepo: Record<string, Record<string, PackageChannels>>,
+  grammarByRepo: Record<string, boolean>,
   outputPath = "status.json",
 ): Promise<void> {
   logger.info(`📝 Writing ${outputPath}...`)
@@ -156,6 +158,10 @@ export async function writeStatusJson(
     if (maturityValue) {
       const packages = releasesByRepo[result.repoName]
       const statusEntry: StatusEntry = { maturity: maturityValue }
+
+      if (result.repoName in grammarByRepo) {
+        statusEntry.grammar = grammarByRepo[result.repoName]
+      }
 
       if (packages && Object.keys(packages).length > 0) {
         statusEntry.packages = packages

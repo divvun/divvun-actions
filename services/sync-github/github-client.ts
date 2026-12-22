@@ -1,4 +1,6 @@
 import { pooledMap } from "@std/async/pool"
+import { parse as parseYaml } from "@std/yaml"
+import { proofingSource } from "~/actions/proofing/source.ts"
 import { parseNextLinkHeader } from "./utils.ts"
 import { fetchGithub } from "./api.ts"
 import type {
@@ -141,6 +143,33 @@ export async function listGithubReleases(
   }
 
   return releases
+}
+
+/**
+ * Whether a lang- repository's proofing bundle has a grammar checker, from the
+ * same .build-config.yml its build goes by, on its default branch.
+ */
+export async function hasGrammar(
+  props: Required<SyncGithubProps["github"]>,
+  repoName: string,
+): Promise<boolean> {
+  const response = await fetchGithub(
+    `https://api.github.com/repos/${repoName}/contents/.build-config.yml`,
+    props.apiKey,
+    {
+      headers: {
+        "Accept": "application/vnd.github.raw+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    },
+  )
+  const text = await response.text()
+  // fetchGithub throws for any other failure.
+  if (response.status === 404) return false
+  const config = parseYaml(text) as {
+    build?: Parameters<typeof proofingSource>[0]
+  } | null
+  return proofingSource(config?.build) === "grammar"
 }
 
 export async function createBuildkiteWebhook(

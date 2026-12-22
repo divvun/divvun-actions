@@ -3,6 +3,7 @@ import { pooledMap } from "@std/async/pool"
 import { requiredArgs } from "./utils.ts"
 import {
   deleteGithubRelease,
+  hasGrammar,
   isDevLatestRelease,
   listGithubReleases,
   listGithubRepos,
@@ -170,7 +171,34 @@ if (import.meta.main) {
           releasesByRepo[repoName] = packages
         }
 
-        await writeStatusJson(results, releasesByRepo, args.output)
+        logger.info("\n🔍 Checking which languages have grammar...")
+        const grammarByRepo: Record<string, boolean> = {}
+        const languages = results.filter(({ repoName }) =>
+          /\/lang-/.test(repoName)
+        )
+        for await (
+          const [repoName, grammar] of pooledMap(
+            5,
+            languages,
+            async ({ repoName }) => {
+              const grammar = await hasGrammar(githubProps, repoName).catch(
+                (error) => {
+                  logger.warning(`⚠️ ${error}`)
+                },
+              )
+              return [repoName, grammar] as const
+            },
+          )
+        ) {
+          if (grammar != null) grammarByRepo[repoName] = grammar
+        }
+
+        await writeStatusJson(
+          results,
+          releasesByRepo,
+          grammarByRepo,
+          args.output,
+        )
       }
       break
     }
