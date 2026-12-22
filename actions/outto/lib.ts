@@ -18,7 +18,7 @@ import logger from "~/util/log.ts"
  * know, such as [[retire]], and makes an installer that does not do what the
  * manifest says. Raise it whenever a manifest needs something newer.
  */
-export const MINIMUM_OUTTO_BUILD = 42
+export const MINIMUM_OUTTO_BUILD = 45
 
 export type OuttoTarget = "windows" | "macos"
 
