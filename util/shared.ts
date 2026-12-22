@@ -1064,9 +1064,10 @@ export class Kbdgen {
         RUST_LOG: "kbdgen=debug",
       }
 
-      // kbdgen runs match for every bundle id at once, and the keychain is new
-      // for each job. Running it for the app first, as kbdgen will, leaves the
-      // certificate in place so none of those runs race to import it.
+      // A kbdgen from before December 2026 runs match for every bundle id at
+      // once, and the keychain is new for each job. Running it for the app
+      // first leaves the certificate in place, so none of those runs race to
+      // import it.
       const target = await Kbdgen.loadTarget(abs, "ios")
       await builder.exec("fastlane", [
         "match",
@@ -1112,8 +1113,6 @@ export class Kbdgen {
     bundlePath: string,
     signingDir: string,
     secrets: {
-      githubUsername: string
-      githubToken: string
       keyStore: Uint8Array<ArrayBuffer>
       keyAlias: string
       storePassword: string
@@ -1132,9 +1131,6 @@ export class Kbdgen {
     await Deno.writeFile(p12Path, secrets.playStoreP12)
 
     const env = {
-      GITHUB_USERNAME: secrets.githubUsername,
-      GITHUB_TOKEN: secrets.githubToken,
-      NDK_HOME: Deno.env.get("ANDROID_NDK_HOME")!,
       ANDROID_KEYSTORE: keyStorePath,
       ANDROID_KEYALIAS: secrets.keyAlias,
       STORE_PW: secrets.storePassword,

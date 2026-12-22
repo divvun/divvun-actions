@@ -45,8 +45,6 @@ export default async function keyboardBuildMeta({
   const repo = builder.env.repoName
   const secrets = keyboardType === KeyboardType.Android
     ? await builder.secrets(
-      "github/username",
-      "github/token",
       `android/divvun/${repo}/keystore`,
       `android/divvun/${repo}/keyalias`,
       `android/divvun/${repo}/storePassword`,
@@ -71,8 +69,6 @@ export default async function keyboardBuildMeta({
     await Kbdgen.setBuildNumber(bundlePath, "android", buildStart)
     logger.info("Building Android")
     payloadPath = await Kbdgen.buildAndroid(bundlePath, androidSigningDir, {
-      githubUsername: secrets.get("github/username"),
-      githubToken: secrets.get("github/token"),
       keyStore: secrets.base64ByteArray(`android/divvun/${repo}/keystore`),
       keyAlias: secrets.get(`android/divvun/${repo}/keyalias`),
       storePassword: secrets.get(`android/divvun/${repo}/storePassword`),
