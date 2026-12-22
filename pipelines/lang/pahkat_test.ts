@@ -4,7 +4,7 @@ import type { BuildProps } from "./mod.ts"
 Deno.env.set("BUILDKITE", "true")
 Deno.env.set("BUILDKITE_REPO", "git@github.com:giellalt/lang-sjd.git")
 Deno.env.delete("BUILDKITE_PLUGINS")
-const { pahkatSkipReason } = await import("./mod.ts")
+const { pahkatExclusion, pahkatSkipReason } = await import("./mod.ts")
 const { proofingName } = await import("./pahkat.ts")
 
 const spellers = (on: boolean) => ({ spellers: on }) as BuildProps
@@ -39,6 +39,21 @@ Deno.test("pahkatSkipReason skips private and sensitive repos", () => {
   strictEqual(
     pahkatSkipReason("lang-isl", spellers(true), true),
     "repo is private",
+  )
+})
+
+Deno.test("a proofing package is kept off Pahkat by its repo's name alone", () => {
+  // Private, and with a package all the same.
+  for (const name of ["lang-otw", "lang-rmn", "lang-rmu", "lang-zul"]) {
+    strictEqual(pahkatExclusion(name), null)
+  }
+  strictEqual(
+    pahkatExclusion("lang-crl-x-private"),
+    "repo name ends in -x-private",
+  )
+  strictEqual(
+    pahkatExclusion("lang-foo-x-sensitive"),
+    "repo name ends in -x-sensitive",
   )
 })
 

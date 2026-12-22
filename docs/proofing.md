@@ -112,8 +112,11 @@ A repository whose licence GitHub does not recognise can say what it is in
 license = "AGPL-3.0-only"
 ```
 
-Private repositories, and those named `-x-private` or `-x-sensitive`, make
-GitHub releases but are not published to Pahkat, and that is no failure.
+A repository named `-x-private` or `-x-sensitive` makes GitHub releases but is
+not published to Pahkat, and that is no failure. Any other private repository is
+published: its package has the `.drb`s and its own description, and no link into
+the repository. The release's attestation names the repository, the commit and
+the tag, as every package's does.
 
 ## Release tags
 

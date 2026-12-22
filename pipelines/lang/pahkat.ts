@@ -22,11 +22,7 @@ import {
   repositoryLicense,
 } from "~/util/pahkat.ts"
 import { makeTempDir } from "~/util/temp.ts"
-import {
-  pahkatSkipReasonForBuild,
-  proofingDrbs,
-  readProofingSource,
-} from "./mod.ts"
+import { pahkatExclusion, proofingDrbs, readProofingSource } from "./mod.ts"
 
 /**
  * Whom a GiellaLT release names as its authors, which its sources do not
@@ -73,11 +69,6 @@ export async function proofingName(
   return `${name} (proofing)`
 }
 
-/** Why this build publishes nothing to Pahkat, or null if it does. */
-async function skipReason(): Promise<string | null> {
-  return await pahkatSkipReasonForBuild(new GitHub(builder.env.repo))
-}
-
 /**
  * Publish the proofing release a proofing tag or main build made. Its version
  * is the one its artifacts carry.
@@ -85,9 +76,9 @@ async function skipReason(): Promise<string | null> {
 export async function runProofingPahkatPublish() {
   requireLicence()
 
-  const skip = await skipReason()
-  if (skip) {
-    logger.info(`Not publishing proofing to Pahkat: ${skip}`)
+  const excluded = pahkatExclusion(builder.env.repoName)
+  if (excluded) {
+    logger.info(`Not publishing proofing to Pahkat: ${excluded}`)
     return
   }
 
@@ -95,6 +86,13 @@ export async function runProofingPahkatPublish() {
   const id = proofingPackageId()
   const manifest = await readSpellerManifest()
   const info = proofingPackage(await readProofingSource(), manifest)
+
+  const { license, licenseUrl } = await repositoryLicense({
+    stated: manifest.package.license,
+    stateIn: 'manifest.toml, as `license = "<identifier>"` under [package]',
+  })
+  // Nobody could follow a link into a private repository.
+  const isPrivate = await new GitHub(builder.env.repo).isPrivate()
 
   using dir = await makeTempDir({ prefix: "pahkat-proofing-" })
   const artifacts = await downloadArtifacts(
@@ -110,10 +108,8 @@ export async function runProofingPahkatPublish() {
     metadata: {
       names: { en: await proofingName(langTag, info.name) },
       authors: GIELLALT_AUTHORS,
-      ...await repositoryLicense({
-        stated: manifest.package.license,
-        stateIn: 'manifest.toml, as `license = "<identifier>"` under [package]',
-      }),
+      license,
+      licenseUrl: isPrivate ? undefined : licenseUrl,
       languages: servedTags(await proofingDrbs(), manifest),
       tags: ["cat:proofing"],
     },

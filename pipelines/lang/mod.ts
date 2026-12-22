@@ -115,10 +115,24 @@ const TEAKSTA_RELEASE_TAG = /^teaksta-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
 const PROOFING_RELEASE_TAG = /^proofing-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
 const ANALYSER_RELEASE_TAG = /^analyser-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
 
-/** Repos whose spellers get a GitHub release but never go to pahkat. */
+/** Repos whose releases stay on GitHub and never go to Pahkat. */
 const PAHKAT_EXCLUDED_SUFFIXES = ["-x-private", "-x-sensitive"]
 
-/** Why a repo's spellers stay off pahkat, or null if they should publish. */
+/**
+ * Why a repo stays off Pahkat, or null if it is published. Its name alone
+ * decides it: a private repo without such a suffix, as lang-rmn is, has public
+ * packages.
+ */
+export function pahkatExclusion(repoName: string): string | null {
+  const suffix = PAHKAT_EXCLUDED_SUFFIXES.find((s) => repoName.endsWith(s))
+  return suffix ? `repo name ends in ${suffix}` : null
+}
+
+/**
+ * Why a repo's old speller packages stay off pahkat.uit.no, or null if they
+ * should publish. A private repo's do too: that server sends its users to the
+ * GitHub release for them, which they cannot open.
+ */
 export function pahkatSkipReason(
   repoName: string,
   buildConfig: BuildProps | undefined,
@@ -127,14 +141,7 @@ export function pahkatSkipReason(
   if (buildConfig?.spellers !== true) {
     return "build.spellers is not true in .build-config.yml"
   }
-  const suffix = PAHKAT_EXCLUDED_SUFFIXES.find((s) => repoName.endsWith(s))
-  if (suffix) {
-    return `repo name ends in ${suffix}`
-  }
-  if (isPrivate) {
-    return "repo is private"
-  }
-  return null
+  return pahkatExclusion(repoName) ?? (isPrivate ? "repo is private" : null)
 }
 
 /**
