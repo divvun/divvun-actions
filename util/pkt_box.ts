@@ -13,6 +13,13 @@ import { makeTempDir } from "~/util/temp.ts"
 /** The top-level directories of a prefix a package may put files in. */
 const PREFIX_DIRS = ["bin", "lib", "share"]
 
+/**
+ * Where each file starts in the archive is a multiple of this. A .drb aligns
+ * its own models to 16 bytes, which holds for a stored one read in place only
+ * if it starts on 16 bytes itself; box's default is 8.
+ */
+const ALIGNMENT = 16
+
 export type PktBoxFile = {
   /** A regular file. */
   path: string
@@ -48,6 +55,8 @@ export async function createPktBox(
     "create",
     "--quiet",
     "--force",
+    "--align",
+    String(ALIGNMENT),
     "--attr",
     `pahkat.package=${pkg}`,
     "--attr",
