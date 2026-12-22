@@ -74,6 +74,12 @@ type RunEntry = {
   component?: string
   /** Windows: run as the signed-in desktop user, not the elevated installer. */
   run_as_original_user?: boolean
+  /**
+   * Fail the install, which is then undone, or stop the uninstall, before
+   * anything is removed, when the command fails. Without it a failure is only
+   * logged. Needs `wait`, and an `after_uninstall` command cannot have it.
+   */
+  required?: boolean
 }
 
 type ShortcutEntry = {

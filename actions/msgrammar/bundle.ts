@@ -39,6 +39,22 @@ export async function sha256(file: string): Promise<string> {
   ).join("")
 }
 
+const POWERSHELL = {
+  command: "#{sys}/WindowsPowerShell/v1.0/powershell.exe",
+  wait: true,
+  show: "hidden",
+  required: true,
+} as const
+
+/** The arguments that have PowerShell run the payload's script `script`. */
+function runScript(script: typeof SCRIPTS[number], ...args: string[]): string {
+  return [
+    "-NoProfile -NonInteractive -ExecutionPolicy Bypass",
+    `-File "#{app}/${script}"`,
+    ...args,
+  ].join(" ")
+}
+
 export function msgrammarManifest(stage: string, version: string): string {
   const manifest = new OuttoBuilder(stage, "windows")
     // The name the product had until December 2026. By it outto knows what it
@@ -55,12 +71,26 @@ export function msgrammarManifest(stage: string, version: string): string {
     .restartManager(false)
     .removeAppDirOnUninstall(false)
     .run({
+      ...POWERSHELL,
       phase: "after_install",
-      command: "#{sys}/WindowsPowerShell/v1.0/powershell.exe",
-      arguments:
-        '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "#{app}/Install-WordAddin.ps1"',
-      wait: true,
-      show: "hidden",
+      arguments: runScript("Install-WordAddin.ps1"),
+    })
+    // With Word open, unregistering leaves the copy of the add-in that Word has
+    // loaded, and the worker's of the language bundles, for a later run of the
+    // script to remove. After this there is none.
+    .run({
+      ...POWERSHELL,
+      phase: "before_uninstall",
+      arguments: '-NoProfile -NonInteractive -Command "' +
+        "if (Get-Process WINWORD -ErrorAction SilentlyContinue) { " +
+        "[Console]::Error.WriteLine('Close Word and uninstall again.'); exit 1 }" +
+        '"',
+    })
+    // outto does this when the add-in is uninstalled, not when it is updated.
+    .run({
+      ...POWERSHELL,
+      phase: "before_uninstall",
+      arguments: runScript("Register-WordAddin.ps1", "-Unregister"),
     })
   for (const name of [...MSGRAMMAR_PAYLOADS, ...SCRIPTS, "INSTALL.md"]) {
     manifest.file({ source: name, dest: "#{app}", overwrite: "always" })

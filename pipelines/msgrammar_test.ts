@@ -78,7 +78,7 @@ Deno.test("msgrammar packages after checks and publishes only trusted main/versi
   }
 })
 
-Deno.test("msgrammar outto installs the payload and invokes per-user registration", () => {
+Deno.test("msgrammar registers with Word on install, and unregisters on uninstall", () => {
   const manifest = toml.parse(msgrammarManifest(".", "0.1.0"))
   const pkg = manifest.package as Record<string, unknown>
   strictEqual(pkg.id, "no.divvun.msgrammar")
@@ -99,14 +99,34 @@ Deno.test("msgrammar outto installs the payload and invokes per-user registratio
     "New-WordAddinPackage.ps1",
     "INSTALL.md",
   ])
-  deepStrictEqual(manifest.run, [{
-    phase: "after_install",
+  // Each has to succeed: a failed registration is a failed install, and a
+  // failed unregistration leaves the add-in installed.
+  const powershell = {
     command: "#{sys}/WindowsPowerShell/v1.0/powershell.exe",
-    arguments:
-      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "#{app}/Install-WordAddin.ps1"',
     wait: true,
     show: "hidden",
-  }])
+    required: true,
+  }
+  deepStrictEqual(manifest.run, [
+    {
+      ...powershell,
+      phase: "after_install",
+      arguments:
+        '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "#{app}/Install-WordAddin.ps1"',
+    },
+    {
+      ...powershell,
+      phase: "before_uninstall",
+      arguments:
+        "-NoProfile -NonInteractive -Command \"if (Get-Process WINWORD -ErrorAction SilentlyContinue) { [Console]::Error.WriteLine('Close Word and uninstall again.'); exit 1 }\"",
+    },
+    {
+      ...powershell,
+      phase: "before_uninstall",
+      arguments:
+        '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "#{app}/Register-WordAddin.ps1" -Unregister',
+    },
+  ])
   strictEqual(manifest.registry, undefined)
 })
 
