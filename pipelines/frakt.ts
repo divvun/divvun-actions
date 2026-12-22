@@ -9,12 +9,17 @@ import * as builder from "~/builder.ts"
 import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
 import * as target from "~/target.ts"
 import { ExpectedError } from "~/util/error.ts"
-import { publishRegistryPackage } from "~/util/pahkat.ts"
+import {
+  type MavenArtifact,
+  publishMavenArtifact,
+} from "~/util/mobile_packages.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
-const GROUP = "nu.necessary"
-const ARTIFACT = "frakt-background"
-const MAVEN_NAMESPACE = "divvun"
+const ANDROID_WORKER: MavenArtifact = {
+  namespace: "divvun",
+  group: "nu.necessary",
+  artifact: "frakt-background",
+}
 
 function command(input: CommandStep): CommandStep {
   return {
@@ -74,7 +79,7 @@ export function pipelineFrakt(): BuildkitePipeline {
 
   if (fraktRelease(builder.env.tag) != null) {
     steps.push(command({
-      label: `Publish ${GROUP}:${ARTIFACT}`,
+      label: `Publish ${ANDROID_WORKER.group}:${ANDROID_WORKER.artifact}`,
       command: "divvun-actions run frakt-publish",
       agents: { queue: "linux" },
       depends_on: steps.map((step) => step.key!),
@@ -113,10 +118,10 @@ export async function runFraktPublish() {
     `-Dmaven.repo.local=${repository.path}`,
   ], { cwd: android })
 
-  await publishRegistryPackage({
-    module: "maven",
-    namespace: MAVEN_NAMESPACE,
-    dir: path.join(repository.path, ...GROUP.split("."), ARTIFACT, version),
+  await publishMavenArtifact({
+    artifact: ANDROID_WORKER,
+    repository: repository.path,
+    version,
     tag,
   })
 }

@@ -7,9 +7,8 @@ Deno.env.delete("BUILDKITE_PLUGINS")
 
 const builder = await import("~/builder.ts")
 const { createCiPipeline } = await import("~/cli.ts")
-const { checkMobileVersion, mobileRelease } = await import(
-  "~/pipelines/pahkat-mobile.ts"
-)
+const { checkMobileVersion } = await import("~/pipelines/pahkat-mobile.ts")
+const { mobileRelease } = await import("~/util/mobile_packages.ts")
 
 async function steps(
   build: { branch?: string; tag?: string; pullRequest?: string },

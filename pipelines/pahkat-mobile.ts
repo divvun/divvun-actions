@@ -10,21 +10,25 @@ import * as toml from "@std/toml"
 import * as builder from "~/builder.ts"
 import type { CommandStep } from "~/builder/pipeline.ts"
 import { ExpectedError } from "~/util/error.ts"
-import { publishRegistryPackage } from "~/util/pahkat.ts"
+import {
+  type MavenArtifact,
+  mobileRelease,
+  publishMavenArtifact,
+  publishSwiftArchive,
+} from "~/util/mobile_packages.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
 const NAMESPACE = "divvun"
 const SWIFT_PACKAGE = "PahkatMobile"
-const MAVEN_GROUP = "no.divvun"
-const MAVEN_ARTIFACT = "pahkat-mobile"
+const ANDROID_LIBRARY: MavenArtifact = {
+  namespace: NAMESPACE,
+  group: "no.divvun",
+  artifact: "pahkat-mobile",
+}
 const IOS_KEY = "pahkat-mobile-ios"
 
 const swiftArchive = (version: string) =>
   `target/${SWIFT_PACKAGE}-${version}.zip`
-
-export function mobileRelease(tag: string | undefined): string | null {
-  return tag?.match(/^mobile\/v(\d.*)$/)?.[1] ?? null
-}
 
 /**
  * Refuse `version` unless, without its prerelease and build metadata, it
@@ -86,7 +90,7 @@ export function pahkatMobileSteps(
       depends_on: IOS_KEY,
     }),
     command({
-      label: `Publish ${MAVEN_GROUP}:${MAVEN_ARTIFACT}`,
+      label: `Publish ${ANDROID_LIBRARY.group}:${ANDROID_LIBRARY.artifact}`,
       command: "divvun-actions run pahkat-mobile-maven-publish",
       agents: { queue: "linux" },
     }),
@@ -107,18 +111,9 @@ export async function runPahkatMobileSwiftArchive() {
 /** Publish the archive the macOS step made as divvun.PahkatMobile. */
 export async function runPahkatMobileSwiftPublish() {
   const { tag, version } = await mobileVersion()
-  using downloaded = await makeTempDir({ prefix: "pahkat-mobile-swift-" })
-  await builder.downloadArtifacts(swiftArchive(version), downloaded.path)
-  using release = await makeTempDir({ prefix: "pahkat-mobile-swift-" })
-  const archive = path.basename(swiftArchive(version))
-  await Deno.rename(
-    path.join(downloaded.path, swiftArchive(version)),
-    path.join(release.path, archive),
-  )
-  await publishRegistryPackage({
-    module: "swift",
+  await publishSwiftArchive({
+    archive: swiftArchive(version),
     namespace: NAMESPACE,
-    dir: release.path,
     tag,
   })
 }
@@ -132,19 +127,14 @@ export async function runPahkatMobileMavenPublish() {
   const { tag, version } = await mobileVersion()
   using repository = await makeTempDir({ prefix: "pahkat-mobile-maven-" })
   await builder.exec(path.resolve("crates/mobile/build-android.sh"), [
-    `:${MAVEN_ARTIFACT}:publishToMavenLocal`,
+    `:${ANDROID_LIBRARY.artifact}:publishToMavenLocal`,
     `-Pversion=${version}`,
     `-Dmaven.repo.local=${repository.path}`,
   ])
-  await publishRegistryPackage({
-    module: "maven",
-    namespace: NAMESPACE,
-    dir: path.join(
-      repository.path,
-      ...MAVEN_GROUP.split("."),
-      MAVEN_ARTIFACT,
-      version,
-    ),
+  await publishMavenArtifact({
+    artifact: ANDROID_LIBRARY,
+    repository: repository.path,
+    version,
     tag,
   })
 }
