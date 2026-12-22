@@ -391,14 +391,14 @@ async function runCommands(
   )
 }
 
-Deno.test("each of the worker's repository names deploys its own worker, from main alone", async () => {
-  for (const name of ["divvun-worker-grammar", "divvun-worker-proofing"]) {
-    deepEqual(await runCommands(name, "main"), [
-      `${name}-deploy`,
-      `${name}-bump-manifest`,
-    ])
-    deepEqual(await runCommands(name, "proofing"), [])
-  }
+Deno.test("the worker deploys from its repository's main alone, and not under its old name", async () => {
+  const name = "divvun-worker-proofing"
+  deepEqual(await runCommands(name, "main"), [
+    `${name}-deploy`,
+    `${name}-bump-manifest`,
+  ])
+  deepEqual(await runCommands(name, "proofing"), [])
+  deepEqual(await runCommands("divvun-worker-grammar", "main"), [])
 })
 
 Deno.test("pahkat-k8s deploys from pahkat-next's main alone, after the server", async () => {

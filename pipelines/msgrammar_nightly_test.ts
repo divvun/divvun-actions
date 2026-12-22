@@ -10,7 +10,7 @@ import {
 } from "~/pipelines/msgrammar_testing.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
-const REPOSITORY = "git@github.com:divvun/msgrammar.git"
+const REPOSITORY = "git@github.com:divvun/divvun-msproofing.git"
 
 Deno.env.set("BUILDKITE", "true")
 Deno.env.set("BUILDKITE_REPO", REPOSITORY)
@@ -124,7 +124,7 @@ type Night = {
 async function atNight(body: (night: Night) => Promise<void>) {
   await using dir = await makeTempDir({ prefix: "nightly-test-" })
   const at = (...parts: string[]) => path.join(dir.path, ...parts)
-  const origin = at("msgrammar.git")
+  const origin = at("divvun-msproofing.git")
   const env: Record<string, string> = {
     NIGHTLY: dir.path,
     PATH: `${at("bin")}:${Deno.env.get("PATH")}`,
@@ -276,10 +276,10 @@ nightTest("a push that is always refused fails the job", async (night) => {
   await night.offer({ "16.0.2.1": "written" })
   const hook = path.join(
     Deno.env.get("NIGHTLY")!,
-    "msgrammar.git/hooks/pre-receive",
+    "divvun-msproofing.git/hooks/pre-receive",
   )
   await Deno.writeTextFile(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
-  await rejects(runWordProfilesUpdate(), /Could not push to msgrammar/)
+  await rejects(runWordProfilesUpdate(), /Could not push to divvun-msproofing/)
   deepEqual(await night.pushed(), [])
 })
 

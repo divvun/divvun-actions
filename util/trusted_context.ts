@@ -26,7 +26,7 @@ export type TrustedReleaseMode = "release" | "dev" | null
 // deploy/openbao.sh admits the pipelines of the repositories trusted here,
 // by slug: change the two together.
 const DIVVUN_RELEASE_REPOSITORIES = new Set([
-  "msgrammar",
+  "divvun-msproofing",
   "divvunspell",
   "divvun-keyboard",
   "divvun-dev-keyboard",
@@ -49,7 +49,6 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
   "keyboard-viewer",
   "drb-kicker",
   "teaksta",
-  "divvun-worker-grammar",
   "divvun-worker-proofing",
   "divvun-worker-speller",
   "pahkat",

@@ -78,7 +78,7 @@ export async function pipelineMsgrammar(): Promise<BuildkitePipeline> {
       label: `Windows x64: outto installer (${mode ? "signed" : "unsigned"})`,
       agents: { queue: "windows" },
       depends_on: BUILD,
-      command: "divvun-actions run msgrammar-installer",
+      command: "divvun-actions run divvun-msproofing-installer",
       timeout_in_minutes: 30,
     }),
   ]
@@ -88,9 +88,9 @@ export async function pipelineMsgrammar(): Promise<BuildkitePipeline> {
       label: `Publish (${mode === "release" ? "Release" : "dev-latest"})`,
       agents: { queue: "linux" },
       depends_on: [BUILD, PACKAGE],
-      command: "divvun-actions run msgrammar-publish",
+      command: "divvun-actions run divvun-msproofing-publish",
       concurrency: 1,
-      concurrency_group: "msgrammar/releases",
+      concurrency_group: "divvun-msproofing/releases",
     }))
   }
   // There are no stable releases on Pahkat yet, so a tag publishes none.
@@ -106,7 +106,7 @@ export async function pipelineMsgrammar(): Promise<BuildkitePipeline> {
         depends_on: profiles.length > 0
           ? ["publish", WORD_PROFILES_PUBLISH]
           : ["publish"],
-        command: "divvun-actions run msgrammar-pahkat-publish",
+        command: "divvun-actions run divvun-msproofing-pahkat-publish",
       }),
     )
   }
@@ -232,7 +232,7 @@ export async function runMsgrammarPublish() {
   const mode = msgrammarReleaseMode()
   if (!mode || !builder.env.repo) {
     throw new Error(
-      "msgrammar publication requires main or a version tag, outside a pull request",
+      "divvun-msproofing publication requires main or a version tag, outside a pull request",
     )
   }
   const expectedVersion = mode === "release"

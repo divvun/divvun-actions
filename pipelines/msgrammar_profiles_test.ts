@@ -10,7 +10,7 @@ import {
 import { commandRequiresTrustedContext } from "~/util/privileged_action.ts"
 
 Deno.env.set("BUILDKITE", "true")
-Deno.env.set("BUILDKITE_REPO", "git@github.com:divvun/msgrammar.git")
+Deno.env.set("BUILDKITE_REPO", "git@github.com:divvun/divvun-msproofing.git")
 Deno.env.delete("BUILDKITE_PLUGINS")
 const { wordProfilesManifest, wordProfilesSteps, workspaceLicense } =
   await import("~/pipelines/msgrammar-profiles.ts")

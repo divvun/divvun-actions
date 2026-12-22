@@ -462,9 +462,9 @@ const libraryActions: ActionParser[] = [
 ]
 
 const applicationActions: ActionParser[] = [
-  action("msgrammar-installer", runMsgrammarInstaller),
-  action("msgrammar-publish", runMsgrammarPublish),
-  action("msgrammar-pahkat-publish", runMsgrammarPahkatPublish),
+  action("divvun-msproofing-installer", runMsgrammarInstaller),
+  action("divvun-msproofing-publish", runMsgrammarPublish),
+  action("divvun-msproofing-pahkat-publish", runMsgrammarPahkatPublish),
   action("word-profiles-update", runWordProfilesUpdate),
   action("word-profiles-sign", runWordProfilesSign),
   action("word-profiles-installer", runWordProfilesInstaller),
@@ -660,7 +660,7 @@ async function runSign({ file, skip }: { file: string; skip: string }) {
 type PipelineFactory = () => BuildkitePipeline | Promise<BuildkitePipeline>
 
 const REPOSITORY_PIPELINES = new Map<string, PipelineFactory>([
-  ["msgrammar", pipelineMsgrammar],
+  ["divvun-msproofing", pipelineMsgrammar],
   ["divvunspell", pipelineDivvunspell],
   ["divvun-keyboard", pipelineDivvunKeyboard],
   ["divvun-dev-keyboard", pipelineDivvunKeyboard],

@@ -26,13 +26,14 @@ POLICIES=(ci-builder pahkat-publish-ci)
 # also admits divvun's keyboard-sjd-x-private, which that file refuses.
 PIPELINES=(
   'lang-*' 'dict-*' 'keyboard-*' 'shared-*' 'template-*'
-  apertium-build blobby borealium-dot-org cg3-rs divvun-actions divvun-dev-keyboard divvun-keyboard
-  divvun-runtime divvun-speech-py divvun-statsd divvun-tts-engine divvun-wind
-  divvun-worker-grammar divvun-worker-proofing divvun-worker-speller
+  apertium-build blobby borealium-dot-org cg3-rs divvun-actions divvun-dev-keyboard
+  divvun-keyboard divvun-msproofing divvun-runtime divvun-speech-py divvun-statsd
+  divvun-tts-engine divvun-wind
+  divvun-worker-proofing divvun-worker-speller
   divvun-worker-tts divvunspell divvunspell-libreoffice
   drb-kicker foma-rs frakt giella-core gut hfst-rs kbdgen kbdi
-  kielipankki-donatespeech-app libpahkat macdivvun-service msgrammar outto
-  pahkat-next rsigncode teaksta windivvun-service
+  kielipankki-donatespeech-app libpahkat macdivvun-service outto pahkat-next
+  rsigncode teaksta windivvun-service
 )
 # Release tags as globs; TRUSTED_RELEASE_TAG in util/trusted_context.ts
 # narrows them to semantic versions.

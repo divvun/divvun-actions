@@ -13,9 +13,10 @@ import {
   withCheckout,
 } from "~/pipelines/msgrammar_testing.ts"
 import { makeTempDir } from "~/util/temp.ts"
+import { isTrustedReleaseContext } from "~/util/trusted_context.ts"
 
 Deno.env.set("BUILDKITE", "true")
-Deno.env.set("BUILDKITE_REPO", "git@github.com:divvun/msgrammar.git")
+Deno.env.set("BUILDKITE_REPO", "git@github.com:divvun/divvun-msproofing.git")
 Deno.env.delete("BUILDKITE_PLUGINS")
 const {
   MSGRAMMAR_PAYLOADS,
@@ -54,7 +55,10 @@ Deno.test("msgrammar is on Pahkat only after the profiles it depends on", async 
   ) {
     const steps = (await ciPipeline(answer)).steps as CommandStep[]
     const last = steps.at(-1)!
-    strictEqual(last.command, "divvun-actions run msgrammar-pahkat-publish")
+    strictEqual(
+      last.command,
+      "divvun-actions run divvun-msproofing-pahkat-publish",
+    )
     deepStrictEqual(last.depends_on, after)
     const keys = steps.map((step) => step.key)
     ok(after.every((key) => keys.includes(key)))
@@ -100,12 +104,18 @@ Deno.test("msgrammar packages after checks and publishes only trusted main/versi
     ok(!step.skip)
     const installer = pipeline.steps[1] as CommandStep
     strictEqual(installer.depends_on, step.key)
-    strictEqual(installer.command, "divvun-actions run msgrammar-installer")
+    strictEqual(
+      installer.command,
+      "divvun-actions run divvun-msproofing-installer",
+    )
     deepStrictEqual(installer.agents, { queue: "windows" })
     if (mode) {
       const publish = pipeline.steps[2] as CommandStep
       deepStrictEqual(publish.depends_on, [step.key, installer.key])
-      strictEqual(publish.command, "divvun-actions run msgrammar-publish")
+      strictEqual(
+        publish.command,
+        "divvun-actions run divvun-msproofing-publish",
+      )
       deepStrictEqual(publish.agents, { queue: "linux" })
       strictEqual(publish.concurrency, 1)
     }
@@ -344,14 +354,30 @@ Deno.test("msgrammar publication rejects PRs before accessing credentials and ch
   }
 })
 
-Deno.test("msgrammar registration keeps unknown repositories rejected", async () => {
-  builder.env.repoName = "unrecognized-msgrammar-repo"
+Deno.test("the repository is known and trusted by its new name alone", async () => {
+  const openbao = await Deno.readTextFile(
+    new URL("../deploy/openbao.sh", import.meta.url),
+  )
+  const pipelines = /^PIPELINES=\(([^)]*)\)/m.exec(openbao)![1].split(/\s+/)
+  builder.env.branch = "main"
+  builder.env.tag = undefined
+  builder.env.pullRequest = "false"
   try {
-    await rejects(
-      createCiPipeline(),
-      /Unknown repo: unrecognized-msgrammar-repo/,
-    )
+    for (
+      const [name, known] of [["divvun-msproofing", true], [
+        "msgrammar",
+        false,
+      ]] as const
+    ) {
+      builder.env.repoName = name
+      builder.env.repoPath = `divvun/${name}`
+      strictEqual(isTrustedReleaseContext(builder.env), known, name)
+      strictEqual(pipelines.includes(name), known, name)
+      if (known) ok((await ciPipeline(nothing)).steps.length > 2)
+      else await rejects(ciPipeline(nothing), /Unknown repo: msgrammar/)
+    }
   } finally {
-    builder.env.repoName = "msgrammar"
+    builder.env.repoName = "divvun-msproofing"
+    builder.env.repoPath = "divvun/divvun-msproofing"
   }
 })
