@@ -1,5 +1,5 @@
 import { makeTempDir } from "~/util/temp.ts"
-import { ok, strictEqual } from "node:assert/strict"
+import { ok, rejects, strictEqual } from "node:assert/strict"
 import type { CommandStep } from "~/builder/pipeline.ts"
 
 // Only pipeline generation runs here. Tests have no network or subprocess
@@ -9,6 +9,16 @@ Deno.env.set("BUILDKITE_REPO", "git@github.com:giellalt/lang-sjd.git")
 Deno.env.delete("BUILDKITE_PLUGINS")
 const builder = await import("~/builder.ts")
 const { pipelineLang } = await import("./mod.ts")
+
+Deno.test("a grammar release tag is refused", async () => {
+  const { tag } = builder.env
+  builder.env.tag = "grammar-sjd/v0.1.0"
+  try {
+    await rejects(pipelineLang(), /released in its language's proofing package/)
+  } finally {
+    builder.env.tag = tag
+  }
+})
 
 Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags", async () => {
   const cwd = Deno.cwd()
@@ -30,12 +40,10 @@ Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags"
           ["main", "x-proofing-sjd/v0.1.1", true],
           ["release", "x-proofing-sjd/v0.1.1", true],
           ["main", "speller-sjd/v0.1.1", false],
-          ["main", "grammar-sjd/v0.1.0", false],
           ["main", "tts-textproc-sjd/v0.1.0", false],
           ["main", "teaksta-sjd/v0.1.0", false],
           ["release", "teaksta-sjd/v0.1.0", false],
           ["release", "speller-sjd/v0.1.1", false],
-          ["release", "grammar-sjd/v0.1.0", false],
           ["release", "tts-textproc-sjd/v0.1.0", false],
         ] as const
       ) {
@@ -46,6 +54,7 @@ Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags"
           typeof step === "object" && "group" in step ? step.steps : [step]
         ) as CommandStep[]
         const enabled = publish && source !== "disabled"
+        ok(!steps.some((step) => /grammar-deploy/.test(String(step.command))))
         const proofing = steps.filter((step) =>
           step.key?.startsWith("proofing-bundle-")
         )

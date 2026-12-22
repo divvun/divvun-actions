@@ -33,6 +33,7 @@ import * as builder from "~/builder.ts"
 import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
 import * as target from "~/target.ts"
 import { downloadCompressedArtifacts } from "~/util/compressed_artifact.ts"
+import { ExpectedError } from "~/util/error.ts"
 import { globFiles, globOneFile } from "~/util/glob.ts"
 import { GitHub } from "~/util/github.ts"
 import { createSignedChecksums, release } from "~/util/hash.ts"
@@ -641,138 +642,6 @@ export async function runLangDeploy() {
   }
 }
 
-/**
- * The grammar-build step's outputs. Only this directory: a bare `*.drb` would
- * also fetch the TTS, teaksta and proofing bundles.
- */
-const GRAMMAR_DRB = "build/tools/grammarcheckers/*.drb"
-const GRAMMAR_ZCHECK = "build/tools/grammarcheckers/*.zcheck"
-
-export async function runLangGrammarDeploy() {
-  const isGrammarReleaseTag = GRAMMAR_RELEASE_TAG.test(builder.env.tag ?? "")
-  const isMainBranch = builder.env.branch === "main"
-
-  await downloadCompressedArtifacts(GRAMMAR_DRB)
-  await downloadCompressedArtifacts(GRAMMAR_ZCHECK)
-
-  const drbFiles = await globFiles(GRAMMAR_DRB)
-  const zcheckFiles = await globFiles(GRAMMAR_ZCHECK)
-
-  if (drbFiles.length === 0) {
-    throw new Error("Missing .drb file for deployment")
-  }
-
-  if (zcheckFiles.length === 0) {
-    throw new Error("Missing .zcheck file for deployment")
-  }
-
-  if (!builder.env.repo) {
-    throw new Error("No repository information available")
-  }
-
-  let manifest
-  try {
-    manifest = toml.parse(
-      await Deno.readTextFile("./manifest.toml"),
-    ) as any
-  } catch (e) {
-    logger.error("Failed to read manifest.toml:", e)
-    throw e
-  }
-
-  const langTag = builder.env.repoName.split("lang-")[1]?.split("-")[0] ||
-    "unknown"
-
-  const drbFile = drbFiles[0]
-  const zcheckFile = zcheckFiles[0]
-
-  if (isGrammarReleaseTag) {
-    if (!builder.env.tag) {
-      throw new Error("No tag information available")
-    }
-
-    const tagVersion = extractVersionFromTag(builder.env.tag)
-    if (!tagVersion) {
-      throw new Error(`Could not extract version from tag: ${builder.env.tag}`)
-    }
-
-    const prerelease = isPrerelease(tagVersion)
-
-    const versionWithBuild = builder.env.buildNumber
-      ? `${tagVersion}+build.${builder.env.buildNumber}`
-      : tagVersion
-
-    const packageName = `grammar-${langTag}`
-
-    const versionedDrbFile = `${packageName}_${versionWithBuild}_noarch-all.drb`
-    const versionedZcheckFile =
-      `${packageName}_${versionWithBuild}_noarch-all.zcheck`
-
-    await Deno.rename(drbFile, versionedDrbFile)
-    await Deno.rename(zcheckFile, versionedZcheckFile)
-
-    const artifacts = [versionedDrbFile, versionedZcheckFile]
-    const { checksumFile, signatureFile } = await createSignedChecksums(
-      artifacts,
-      await builder.ciKey(),
-      release(builder.env, { tag: builder.env.tag, version: versionWithBuild }),
-    )
-
-    logger.info(`Creating GitHub release for grammar version ${tagVersion}`)
-    logger.info(`Pre-release: ${prerelease}`)
-    logger.info(`Artifacts: ${artifacts.join(", ")}`)
-
-    const gh = new GitHub(builder.env.repo)
-    await gh.createRelease(
-      builder.env.tag,
-      [...artifacts, checksumFile, signatureFile],
-      { prerelease },
-    )
-
-    logger.info("Grammar checker GitHub release created successfully")
-  } else if (isMainBranch) {
-    const devVersion = versionAsDev(
-      manifest.package.grammar.version,
-      builder.env.buildTimestamp,
-      builder.env.buildNumber,
-    )
-
-    const packageName = `grammar-${langTag}`
-    const releaseTag = `grammar-${langTag}/dev-latest`
-
-    const versionedDrbFile = `${packageName}_${devVersion}_noarch-all.drb`
-    const versionedZcheckFile = `${packageName}_${devVersion}_noarch-all.zcheck`
-
-    await Deno.rename(drbFile, versionedDrbFile)
-    await Deno.rename(zcheckFile, versionedZcheckFile)
-
-    const artifacts = [versionedDrbFile, versionedZcheckFile]
-    const { checksumFile, signatureFile } = await createSignedChecksums(
-      artifacts,
-      await builder.ciKey(),
-      release(builder.env, { tag: releaseTag, version: devVersion }),
-    )
-
-    logger.info(
-      `Creating dev-latest GitHub release for grammar version ${devVersion}`,
-    )
-    logger.info(`Release tag: ${releaseTag}`)
-    logger.info(`Artifacts: ${artifacts.join(", ")}`)
-
-    const releaseName = `${packageName}/v${devVersion}`
-    const gh = new GitHub(builder.env.repo)
-    await gh.updateRelease(
-      releaseTag,
-      [...artifacts, checksumFile, signatureFile],
-      { draft: false, prerelease: true, name: releaseName },
-    )
-
-    logger.info(
-      "Grammar checker dev-latest GitHub release updated successfully",
-    )
-  }
-}
-
 export async function readProofingSource() {
   const config = yaml.parse(await Deno.readTextFile(".build-config.yml")) as {
     build?: BuildProps
@@ -1319,17 +1188,22 @@ const LARGE_BUILDS = [
 ]
 
 export async function pipelineLang() {
+  if (GRAMMAR_RELEASE_TAG.test(builder.env.tag ?? "")) {
+    throw ExpectedError.create(
+      `${builder.env.tag} releases nothing: a grammar checker is released in ` +
+        `its language's proofing package, by an x-proofing-<language>/v tag`,
+    )
+  }
+
   const isSpellerReleaseTag = SPELLER_RELEASE_TAG.test(builder.env.tag ?? "")
-  const isGrammarReleaseTag = GRAMMAR_RELEASE_TAG.test(builder.env.tag ?? "")
   const isTtsTextprocReleaseTag = TTS_TEXTPROC_RELEASE_TAG.test(
     builder.env.tag ?? "",
   )
   const isTeakstaReleaseTag = TEAKSTA_RELEASE_TAG.test(builder.env.tag ?? "")
   const isProofingReleaseTag = PROOFING_RELEASE_TAG.test(builder.env.tag ?? "")
   const isAnalyserReleaseTag = ANALYSER_RELEASE_TAG.test(builder.env.tag ?? "")
-  const isReleaseTag = isSpellerReleaseTag || isGrammarReleaseTag ||
-    isTtsTextprocReleaseTag || isTeakstaReleaseTag || isProofingReleaseTag ||
-    isAnalyserReleaseTag
+  const isReleaseTag = isSpellerReleaseTag || isTtsTextprocReleaseTag ||
+    isTeakstaReleaseTag || isProofingReleaseTag || isAnalyserReleaseTag
 
   const extra: Record<string, string> =
     LARGE_BUILDS.includes(builder.env.repoName) ? { size: "large" } : {}
@@ -1451,7 +1325,6 @@ export async function pipelineLang() {
     buildConfig?.["grammar-checkers"] === true
   const hasSpellers = buildConfig?.spellers === true
   const isSpellerDeploy = hasSpellers && (isSpellerReleaseTag || isMainDeploy)
-  const isGrammarDeploy = isGrammarReleaseTag || isMainDeploy
   const isTtsTextprocDeploy = isTtsTextprocReleaseTag || isMainDeploy
   const isTeakstaDeploy = isTeakstaReleaseTag || builder.env.branch === "main"
   // Built only to be released, on main and its own release tags.
@@ -1474,10 +1347,8 @@ export async function pipelineLang() {
   }
 
   if (
-    buildConfig?.["grammar-checkers"] === true &&
-    (isGrammarReleaseTag ||
-      (!isSpellerReleaseTag && !isTtsTextprocReleaseTag &&
-        !isAnalyserReleaseTag))
+    buildConfig?.["grammar-checkers"] === true && !isSpellerReleaseTag &&
+    !isTtsTextprocReleaseTag && !isAnalyserReleaseTag
   ) {
     buildSteps.push(grammarBuildStep)
   }
@@ -1541,10 +1412,7 @@ export async function pipelineLang() {
       }))
     }
 
-    if (
-      buildConfig?.["grammar-checkers"] === true &&
-      (isGrammarReleaseTag || !isSpellerReleaseTag)
-    ) {
+    if (buildConfig?.["grammar-checkers"] === true) {
       testSteps.push(command({
         key: "grammar-test",
         label: `Test Grammar Checkers${toolchainTag}`,
@@ -1649,19 +1517,6 @@ export async function pipelineLang() {
         "speller-bundle-mobile",
         "speller-bundle-macos",
       ],
-      agents: {
-        queue: "linux",
-      },
-    }))
-  }
-
-  if (buildConfig?.["grammar-checkers"] === true && isGrammarDeploy) {
-    deploySteps.push(command({
-      label: `Deploy Grammar Checker (${
-        isGrammarReleaseTag ? "Release" : "Dev"
-      })`,
-      command: "divvun-actions run lang-grammar-deploy",
-      depends_on: "grammar-build",
       agents: {
         queue: "linux",
       },

@@ -76,8 +76,7 @@ async function run(cmd: string, args: string[], options?: {
 }
 
 /**
- * Download the grammar-build step's `.zcheck` and unpack it. It lands back at
- * `build/tools/grammarcheckers/`, where the grammar deploy also expects it.
+ * Download the grammar-build step's `.zcheck` and unpack it.
  */
 async function unpackZcheck(): Promise<string> {
   await downloadCompressedArtifacts(ZCHECK_GLOB)

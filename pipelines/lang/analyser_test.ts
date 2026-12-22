@@ -30,7 +30,6 @@ Deno.test("analyser release: built and deployed apart from the speller", async (
             ["main", "analyser-gag/v0.1.0", true],
             ["release", "analyser-gag/v0.1.0-beta.1", true],
             ["main", "speller-gag/v0.1.0", false],
-            ["main", "grammar-gag/v0.1.0", false],
             ["main", "tts-textproc-gag/v0.1.0", false],
             ["main", "x-proofing-gag/v0.1.0", false],
           ] as const

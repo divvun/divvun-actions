@@ -116,7 +116,6 @@ const GENERATED = [
   ["lang-proofing-bundle", "windows"],
   ["lang-proofing-bundle", "linux"],
   ["lang-deploy"],
-  ["lang-grammar-deploy"],
   ["lang-proofing-deploy"],
   ["proofing-pahkat-publish"],
   ["lang-tts-textproc-deploy"],

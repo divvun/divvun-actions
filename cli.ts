@@ -165,7 +165,6 @@ import {
   runLangDeps,
   runLangDocsPublish,
   runLangGrammarBuild,
-  runLangGrammarDeploy,
   runLangGrammarTest,
   runLangProofingBuild,
   runLangProofingBundle,
@@ -291,7 +290,6 @@ const languageActions: ActionParser[] = [
   action("lang-speller-test", runLangSpellerTest),
   action("lang-grammar-build", runLangGrammarBuild),
   action("lang-grammar-test", runLangGrammarTest),
-  action("lang-grammar-deploy", runLangGrammarDeploy),
   action(
     "lang-bundle",
     object({
