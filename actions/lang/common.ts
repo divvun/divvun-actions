@@ -15,83 +15,75 @@ import {
 } from "./deps.ts"
 import { globFiles } from "~/util/glob.ts"
 
-const GTLEXTOOLS_SPEC = "git+ssh://git@github.com/divvun/GiellaLTLexTools"
+/**
+ * The tools of ours that giella-core's configure requires: gtlemmatest and the
+ * other lexicon tests, gtgramtool, and gtmorphtest. Every step takes them as
+ * they are on main, so that a fix to one reaches the next build without a new
+ * image.
+ */
+const GIELLA_TOOLS = ["GiellaLTLexTools", "GiellaLTGramTools", "morph-test"]
 
-/** Where docker/tools/{hfst,cg3}.ts stage the Rust binaries in the images. */
+/** The oldest Python that GiellaLTGramTools takes, and the Linux image's own. */
+const GIELLA_TOOLS_PYTHON = "3.12"
+
+/** Where docker/tools/{hfst,cg3,foma}.ts put the Rust binaries in the images. */
 const DIVVUN_RUST_BIN = "/opt/divvun/bin"
 
-/**
- * Repos kept on the apt C++ hfst/cg3. Every other repo's giella build and test
- * steps put the Rust toolchain first on PATH; the images stage it off PATH so
- * the C++ tools are still there for the repos listed here.
- *
- * `pipelineLang()` reads the same predicate to tag the affected step labels
- * with "(C++)", so a glance at the build tells you which toolchain ran.
- */
-export const CPP_TOOLCHAIN_REPOS: string[] = []
-
-export function usesRustToolchain(): boolean {
-  return !CPP_TOOLCHAIN_REPOS.includes(builder.env.repoName)
+async function uv(args: string[]): Promise<void> {
+  const proc = new Deno.Command("uv", {
+    args,
+    stdout: "inherit",
+    stderr: "inherit",
+  }).spawn()
+  const { code } = await proc.status
+  if (code !== 0) {
+    throw new Error(`uv ${args.join(" ")} failed with exit code ${code}`)
+  }
 }
 
-async function ensureGtlextoolsVenv(): Promise<void> {
+/**
+ * Put `GIELLA_TOOLS` on PATH, up to date, in a venv that stays at one path:
+ * giella-core's configure writes the path of gtmorphtest into scripts that
+ * later steps run on other agents.
+ */
+async function ensureGiellaTools(): Promise<void> {
   const cacheRoot = Deno.env.get("BUILDKITE_PLUGIN_FS_CACHE_FOLDER") ??
     path.join(
       Deno.env.get("HOME") ?? "/tmp",
       ".cache",
       "divvun-actions",
     )
-  const venvPath = path.join(cacheRoot, "gtlextools-venv")
+  const venvPath = path.join(cacheRoot, "giella-tools-venv")
   const venvBin = path.join(venvPath, "bin")
 
   if (!(await fs.exists(venvPath))) {
-    logger.info(`Creating gtlextools venv at ${venvPath}`)
+    logger.info(`Creating a venv for the giella tools at ${venvPath}`)
     await fs.ensureDir(cacheRoot)
-    const venv = new Deno.Command("uv", {
-      args: ["venv", venvPath],
-      stdout: "inherit",
-      stderr: "inherit",
-    }).spawn()
-    const code = (await venv.status).code
-    if (code !== 0) {
-      throw new Error(`uv venv failed with exit code ${code}`)
-    }
+    await uv(["venv", "--python", GIELLA_TOOLS_PYTHON, venvPath])
   }
 
-  logger.info("Refreshing GiellaLTLexTools in cached venv")
-  const install = new Deno.Command("uv", {
-    args: [
-      "pip",
-      "install",
-      "--upgrade",
-      "--python",
-      path.join(venvBin, "python"),
-      GTLEXTOOLS_SPEC,
-    ],
-    stdout: "inherit",
-    stderr: "inherit",
-  }).spawn()
-  const code = (await install.status).code
-  if (code !== 0) {
-    throw new Error(
-      `uv pip install GiellaLTLexTools failed with exit code ${code}`,
-    )
-  }
+  logger.info(`Installing the latest ${GIELLA_TOOLS.join(", ")}`)
+  await uv([
+    "pip",
+    "install",
+    "--upgrade",
+    "--python",
+    path.join(venvBin, "python"),
+    ...GIELLA_TOOLS.map((repo) => `git+ssh://git@github.com/divvun/${repo}`),
+  ])
 
   builder.addPath(venvBin)
 }
 
-/** Put the Rust hfst and cg3 first on PATH, for the repos using them. */
+/** Put the Rust hfst, cg3 and foma first on PATH. */
 export function useRustToolchain(): void {
-  if (usesRustToolchain()) {
-    logger.info(`Using Rust hfst/cg3 from ${DIVVUN_RUST_BIN}`)
-    builder.addPath(DIVVUN_RUST_BIN)
-  }
+  logger.info(`Using Rust hfst/cg3 from ${DIVVUN_RUST_BIN}`)
+  builder.addPath(DIVVUN_RUST_BIN)
 }
 
 /**
  * The tools a giella build or test step runs, without the sibling repos: the
- * Rust hfst/cg3 on PATH for the repos using them, and GiellaLTLexTools.
+ * Rust hfst, cg3 and foma, and `GIELLA_TOOLS`.
  */
 export async function setupLangToolchain(): Promise<void> {
   // Prepend before anything else runs: giella-core's make, and every
@@ -99,7 +91,7 @@ export async function setupLangToolchain(): Promise<void> {
   // env and so inherit this process's PATH.
   useRustToolchain()
 
-  await ensureGtlextoolsVenv()
+  await ensureGiellaTools()
 }
 
 /** The lang-deps step's built dependency repos (`prepareLangDependencies`). */
@@ -107,7 +99,7 @@ export const DEPENDENCY_SNAPSHOT = "workspace-deps.tar.zst"
 
 /**
  * The lang-deps step. The toolchain is for giella-core's configure, which
- * requires GiellaLTLexTools.
+ * requires `GIELLA_TOOLS`.
  */
 export async function langDeps(): Promise<void> {
   await setupLangToolchain()

@@ -33,11 +33,7 @@ import langSpellerBuild, {
 import langTeakstaBundleBuild from "~/actions/lang/build-teaksta-bundle.ts"
 import langTtsTextprocBuild from "~/actions/lang/build-tts-textproc.ts"
 import langCheck from "~/actions/lang/check.ts"
-import {
-  langDeps,
-  useRustToolchain,
-  usesRustToolchain,
-} from "~/actions/lang/common.ts"
+import { langDeps, useRustToolchain } from "~/actions/lang/common.ts"
 import langGrammarTest from "~/actions/lang/test-grammar.ts"
 import langSpellerTest from "~/actions/lang/test-speller.ts"
 import * as builder from "~/builder.ts"
@@ -1223,12 +1219,6 @@ export async function pipelineLang() {
   const extra: Record<string, string> =
     LARGE_BUILDS.includes(builder.env.repoName) ? { size: "large" } : {}
 
-  // Steps that shell out to hfst/cg3 are tagged when a repo is opted back to
-  // the C++ toolchain, so the exception is visible from the build page.
-  // setupLangToolchain() does the actual PATH switch off the same
-  // predicate.
-  const toolchainTag = usesRustToolchain() ? "" : " (C++)"
-
   // Read build configuration to check if grammar-checkers are enabled
   let buildConfig: BuildProps | undefined
   try {
@@ -1253,7 +1243,7 @@ export async function pipelineLang() {
   // Separate build steps for spellers and grammar checkers
   const spellerBuildStep = command({
     key: "speller-build",
-    label: `Build Spellers${toolchainTag}`,
+    label: "Build Spellers",
     command: "divvun-actions run lang-speller-build",
     depends_on: "lang-deps",
     agents: {
@@ -1280,7 +1270,7 @@ export async function pipelineLang() {
 
   const grammarBuildStep = command({
     key: "grammar-build",
-    label: `Build Grammar Checkers${toolchainTag}`,
+    label: "Build Grammar Checkers",
     command: "divvun-actions run lang-grammar-build",
     depends_on: ["speller-build", "proofing-tools"],
     agents: {
@@ -1295,7 +1285,7 @@ export async function pipelineLang() {
 
   const ttsTextprocBuildStep = command({
     key: "tts-textproc-build",
-    label: `Build TTS Text Processor${toolchainTag}`,
+    label: "Build TTS Text Processor",
     command: "divvun-actions run lang-tts-textproc-build",
     depends_on: "lang-deps",
     agents: {
@@ -1310,7 +1300,7 @@ export async function pipelineLang() {
 
   const teakstaBundleBuildStep = command({
     key: "teaksta-bundle-build",
-    label: `Build Teaksta Bundle${toolchainTag}`,
+    label: "Build Teaksta Bundle",
     command: "divvun-actions run lang-teaksta-bundle-build",
     // The tokeniser, whitespace analyser and mwe-dis come out of the grammar
     // checker's .zcheck; see actions/lang/build-teaksta-bundle.ts.
@@ -1329,7 +1319,7 @@ export async function pipelineLang() {
   // needs spellers enabled.
   const analyserBuildStep = command({
     key: "analyser-build",
-    label: `Build Analysers${toolchainTag}`,
+    label: "Build Analysers",
     command: "divvun-actions run lang-analyser-build",
     depends_on: "lang-deps",
     agents: {
@@ -1417,7 +1407,7 @@ export async function pipelineLang() {
       proofingToolsStep,
       command({
         key: "proofing-build",
-        label: `Build Proofing (spelling only)${toolchainTag}`,
+        label: "Build Proofing (spelling only)",
         command: "divvun-actions run lang-proofing-build",
         depends_on: ["speller-build", "proofing-tools"],
         agents: { queue: "linux", ...extra },
@@ -1436,7 +1426,7 @@ export async function pipelineLang() {
     if (hasSpellerBuild) {
       testSteps.push(command({
         key: "speller-test",
-        label: `Test Spellers${toolchainTag}`,
+        label: "Test Spellers",
         command: "divvun-actions run lang-speller-test",
         depends_on: "speller-build",
         soft_fail: true,
@@ -1451,7 +1441,7 @@ export async function pipelineLang() {
     if (buildConfig?.["grammar-checkers"] === true) {
       testSteps.push(command({
         key: "grammar-test",
-        label: `Test Grammar Checkers${toolchainTag}`,
+        label: "Test Grammar Checkers",
         command: "divvun-actions run lang-grammar-test",
         depends_on: "grammar-build",
         soft_fail: true,

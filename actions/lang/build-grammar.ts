@@ -109,6 +109,12 @@ function deriveAutogenFlags(config: BuildProps) {
   flags.push("--enable-hfst-mobile-speller")
   flags.push("--enable-grammarchecker")
 
+  // The languages' configure stops without these two of libdivvun's, though
+  // giella-core uses neither where it has divvun-runtime. It takes a path given
+  // here as it is, so anything that did run one would fail.
+  flags.push("DIVVUN_CHECKER=/bin/false")
+  flags.push("DIVVUN_VALIDATE_SUGGEST=/bin/false")
+
   // Language-specific optimisations
   if (config.hyperminimalisation) {
     flags.push("--enable-hyperminimalisation")
