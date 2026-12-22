@@ -20,36 +20,13 @@ const SPELLER = "speller"
  * comes after them in its right place: a program that is given the wrong place
  * underlines and replaces the wrong letters.
  */
-const ROUND_TRIPS = {
-  "combining marks": " x x\u0300\u0301y ",
-  "an emoji": " \u2764\ufe0f ",
-  "brackets": " [a] {b} ",
-  "a backslash": " \\ ",
-  "a Windows line end": "\r\n",
-}
-type RoundTrip = keyof typeof ROUND_TRIPS
-
-/**
- * Those divvun-runtime does not manage yet, whatever the .drb: hfst's tokeniser
- * drops marks, and `divvun.suggest` misreads what a CG stream escapes. A
- * spelling-only .drb that manages one fails its check, for it to be taken off
- * this list. Whether a grammar's does depends on its language's tokeniser too.
- */
-const KNOWN_FAILURES: Record<"grammar" | "spelling", RoundTrip[]> = {
-  spelling: [
-    "combining marks",
-    "an emoji",
-    "a backslash",
-    "a Windows line end",
-  ],
-  grammar: [
-    "combining marks",
-    "an emoji",
-    "brackets",
-    "a backslash",
-    "a Windows line end",
-  ],
-}
+const ROUND_TRIPS = [
+  " x x\u0300\u0301y ",
+  " \u2764\ufe0f ",
+  " [a] {b} ",
+  " \\ ",
+  "\r\n",
+]
 
 async function output(
   command: string,
@@ -260,7 +237,7 @@ export async function checkDrb(
         `which only the second is one`,
     )
   }
-  for (const [name, sample] of Object.entries(ROUND_TRIPS)) {
+  for (const sample of ROUND_TRIPS) {
     const given = `${correct}${sample}${misspelt}`
     const { stdout } = await output(
       "divvun-runtime",
@@ -268,17 +245,9 @@ export async function checkDrb(
       given,
     )
     const wrong = misplaced(JSON.parse(stdout), given)
-    const known = KNOWN_FAILURES[kind].includes(name as RoundTrip)
-    if (wrong && !known) {
+    if (wrong) {
       throw fail(`${byDefault}, given ${JSON.stringify(given)}: ${wrong}`)
     }
-    if (!wrong && known && kind === "spelling") {
-      throw fail(
-        `${byDefault} now manages ${name}: take it off KNOWN_FAILURES in ` +
-          `divvun-actions' actions/proofing/check.ts`,
-      )
-    }
-    if (wrong) logger.warning(`${path.basename(drb)}: ${name}: ${wrong}`)
   }
 
   logger.info(

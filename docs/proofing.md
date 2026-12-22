@@ -69,8 +69,7 @@ No `.drb` is uploaded before `checkDrb` (`actions/proofing/check.ts`) has passed
   divvun-runtime refuses to do with a grammar it cannot read;
 - `speller` accepts a correct word and not a misspelt one, and `spelling` agrees;
 - the default pipeline gives the text back unchanged, with its errors in their
-  places, also after marks, emoji, brackets and line ends. `KNOWN_FAILURES`
-  lists what divvun-runtime does not manage yet.
+  places, also after marks, emoji, brackets, backslashes and line ends.
 
 The words come from the lexicon of the `.zhfst` the models were made of: the
 most frequent word in the language's corpus, by its weight, that the lexicon
