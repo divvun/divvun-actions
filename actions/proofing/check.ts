@@ -10,10 +10,16 @@ import * as builder from "~/builder.ts"
 import logger from "~/util/log.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
-/** A word the speller has, and one near it that it has not. */
-export type CheckWords = { correct: string; misspelt: string }
+/** What a lexicon says of some words. */
+export type CheckWords = {
+  /** Words it has. */
+  words: string[]
+  /** One of them, and one near it that it has not. */
+  correct: string
+  misspelt: string
+}
 
-/** How many of a lexicon's words are tried for one to check with. */
+/** How many of a lexicon's words a .drb is checked with. */
 const MAX_WORDS = 1000
 
 /** The pipeline every program checks spelling with. */
@@ -92,17 +98,19 @@ function usable(word: string): boolean {
 
 /**
  * The words to check a .drb with, from the lexicon of the .zhfst its models
- * were made of, so that it is checked against something other than itself: the
- * first of its best-weighted words, those most frequent in the language's
- * corpus, that has a misspelling the lexicon does not accept. The misspelling
- * is the word with one letter doubled, the last that will do. The same lexicon
- * gives the same words.
+ * were made of, so that it is checked against something other than itself: its
+ * best-weighted words, those most frequent in the language's corpus, and the
+ * first of them that has a misspelling the lexicon does not accept. The
+ * misspelling is the word with one letter doubled, the last that will do. The
+ * same lexicon gives the same words.
  */
 export async function checkWords(zhfst: string): Promise<CheckWords> {
   using dir = await makeTempDir({ prefix: "check-words-" })
   const acceptor = await unpackAcceptor(zhfst, dir.path)
-  const words = Iterator.from(await lexiconWords(acceptor)).filter(usable)
+  const found = Iterator.from(await lexiconWords(acceptor)).filter(usable)
     .take(MAX_WORDS).toArray()
+  const known = await accepted(acceptor, found)
+  const words = found.filter((word) => known.has(word))
 
   // The first few do in nearly every language.
   for (let from = 0; from < words.length; from += 100) {
@@ -114,17 +122,13 @@ export async function checkWords(zhfst: string): Promise<CheckWords> {
     }))
     const known = await accepted(
       acceptor,
-      candidates.flatMap(({ correct, misspellings }) => [
-        correct,
-        ...misspellings.flatMap(cases),
-      ]),
+      candidates.flatMap(({ misspellings }) => misspellings.flatMap(cases)),
     )
     for (const { correct, misspellings } of candidates) {
-      if (!known.has(correct)) continue
       const misspelt = misspellings.find((word) =>
         cases(word).every((typed) => !known.has(typed))
       )
-      if (misspelt) return { correct, misspelt }
+      if (misspelt) return { words, correct, misspelt }
     }
   }
   throw new Error(
@@ -176,13 +180,13 @@ function misplaced(answer: GrammarOutput, text: string): string | null {
 }
 
 /**
- * Check `drb`, whose speller has `words.correct` and has not
- * `words.misspelt`. In a `spelling` one the default pipeline has to agree. A
- * grammar's answer is its own, so it only has to give one.
+ * Check `drb`, whose speller has `words` and `correct`, and has not
+ * `misspelt`. In a `spelling` one the default pipeline has to agree on the
+ * last two. A grammar's answer is its own, so it only has to give one.
  */
 export async function checkDrb(
   drb: string,
-  { correct, misspelt }: CheckWords,
+  { words, correct, misspelt }: CheckWords,
   kind: "grammar" | "spelling",
 ): Promise<void> {
   const fail = (message: string) =>
@@ -211,20 +215,42 @@ export async function checkDrb(
     answers.set(name, stdout)
   }
 
-  const words = JSON.parse(answers.get(SPELLER)!) as SpellerOutput
-  const found = words.map(({ word, is_correct }) => `${word}=${is_correct}`)
+  const answer = JSON.parse(answers.get(SPELLER)!) as SpellerOutput
+  const found = answer.map(({ word, is_correct }) => `${word}=${is_correct}`)
   if (found.join(" ") !== `${correct}=true ${misspelt}=false`) {
     throw fail(
       `${SPELLER} answered "${found.join(" ")}" for "${text}", of which only ` +
         `the first is a word`,
     )
   }
-  if (words[1].suggestions.length === 0) {
+  if (answer[1].suggestions.length === 0) {
     // The language's error model is at fault, as lang-xwo's is, whose Mongolian
     // speller has one of Latin letters. It is no reason to hold the rest back.
     logger.warning(
       `${path.basename(drb)}: no suggestion for "${misspelt}", one letter ` +
         `from "${correct}"`,
+    )
+  }
+
+  // One word says little: a speller that cannot read letters with marks, as
+  // Southern Lushootseed's x̌, is right about every word without them.
+  const { stdout } = await output(
+    "divvun-runtime",
+    [
+      ...["run", "--path", drb, "--pipeline", SPELLER],
+      ...["--config", `${SPELLER}={"suggestions":"none"}`],
+    ],
+    words.join("\n"),
+  )
+  const right = new Set(
+    (JSON.parse(stdout) as SpellerOutput).filter((word) => word.is_correct)
+      .map(({ word }) => word),
+  )
+  const refused = words.filter((word) => !right.has(word))
+  if (refused.length > 0) {
+    throw fail(
+      `${SPELLER} refuses ${refused.length} of ${words.length} words that ` +
+        `its lexicon has: ${refused.slice(0, 5).join(", ")}`,
     )
   }
 

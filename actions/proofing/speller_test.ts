@@ -54,10 +54,22 @@ Deno.test({
 
       await rejects(
         checkDrb(drb, {
+          words: [],
           correct: found.misspelt,
           misspelt: found.correct,
         }, "spelling"),
         /speller answered/,
+        name,
+      )
+      // As one that reads no letter with a mark, and is right otherwise.
+      await rejects(
+        checkDrb(drb, {
+          ...found,
+          words: [...found.words, found.misspelt],
+        }, "spelling"),
+        new RegExp(
+          `speller refuses 1 of .* its lexicon has: ${found.misspelt}`,
+        ),
         name,
       )
     }
@@ -73,10 +85,9 @@ Deno.test({
     // Somali's, which also takes a letter doubled in some of its words.
     const names = "[A|E|R|Y] [a|e|r|y]* | [A|E|R|Y]+"
     await makeLexicon(dir.path, "so", `${names} | {aar} | {aarr} | {yare}`)
-    deepStrictEqual(await checkWords(zhfst), {
-      correct: "aar",
-      misspelt: "aaar",
-    })
+    const { words, correct, misspelt } = await checkWords(zhfst)
+    deepStrictEqual([correct, misspelt], ["aar", "aaar"])
+    deepStrictEqual(words.slice(0, 3), ["aar", "aarr", "yare"])
 
     await makeLexicon(dir.path, "so", "[a|e|r|y]+")
     await rejects(checkWords(zhfst), /so-desktop\.zhfst has no word to check/)
