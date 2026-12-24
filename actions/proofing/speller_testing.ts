@@ -22,6 +22,22 @@ async function sh(script: string, cwd: string): Promise<void> {
 }
 
 /**
+ * An HFST lexicon in `dir` of the words the regular expression `regex` has,
+ * and the .zhfst of the speller `name` with it and no error model.
+ */
+export async function makeLexicon(dir: string, name: string, regex: string) {
+  await Deno.writeTextFile(path.join(dir, "words.regex"), `${regex} ;\n`)
+  await sh(
+    `
+    hfst-regexp2fst --semicolon words.regex | hfst-fst2fst -w -o acceptor.default.hfst
+    bsdtar --format zip -cf ${spellerFiles(name).zhfst} acceptor.default.hfst
+    `,
+    dir,
+  )
+  return path.join(dir, "acceptor.default.hfst")
+}
+
+/**
  * The files of a speller of `words`, as the speller build leaves them, in
  * `dir`. Its error model takes one letter away.
  */

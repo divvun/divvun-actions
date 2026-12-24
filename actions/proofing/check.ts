@@ -4,6 +4,7 @@
 
 import { stripAnsiCode } from "@std/fmt/colors"
 import * as path from "@std/path"
+import { lexiconWords } from "~/actions/proofing/lexicon.ts"
 import { unpackAcceptor } from "~/actions/proofing/speller.ts"
 import * as builder from "~/builder.ts"
 import logger from "~/util/log.ts"
@@ -11,6 +12,9 @@ import { makeTempDir } from "~/util/temp.ts"
 
 /** A word the speller has, and one near it that it has not. */
 export type CheckWords = { correct: string; misspelt: string }
+
+/** How many of a lexicon's words are tried for one to check with. */
+const MAX_WORDS = 1000
 
 /** The pipeline every program checks spelling with. */
 const SPELLER = "speller"
@@ -63,27 +67,27 @@ async function accepted(
   )
 }
 
-/** `word` as it may be typed: the speller accepts any of these for it. */
+/**
+ * What the speller may look `word` up as: itself and, if it has a capital, in
+ * other cases. It does not try one in lower case as a name, which Somali's
+ * lexicon would have any letters be.
+ */
 function cases(word: string): string[] {
   const lower = word.toLowerCase()
+  if (word === lower) return [word]
   const [first, ...rest] = lower
   return [word, lower, word.toUpperCase(), first.toUpperCase() + rest.join("")]
 }
 
-/** The `count` best-weighted words of the HFST lexicon `lexicon`. */
-async function bestWords(lexicon: string, count: number): Promise<string[]> {
-  const { stdout } = await output("hfst-fst2strings", [
-    "-q",
-    "-N",
-    String(count),
-    lexicon,
-  ])
-  return [...new Set(stdout.split("\n"))].filter((word) =>
-    /^[\p{L}\p{M}]{3,}$/u.test(word) &&
+/**
+ * Whether the check can use `word`: 3 letters or more, any of them with marks,
+ * and nothing else.
+ */
+function usable(word: string): boolean {
+  return /^(?:\p{L}\p{M}*){3,}$/u.test(word) &&
     // Made of a tag in Latin letters that a lexicon left in another script.
     !(/\p{sc=Latn}/u.test(word) &&
       /[^\p{sc=Latn}\p{sc=Zyyy}\p{sc=Zinh}]/u.test(word))
-  )
 }
 
 /**
@@ -97,20 +101,17 @@ async function bestWords(lexicon: string, count: number): Promise<string[]> {
 export async function checkWords(zhfst: string): Promise<CheckWords> {
   using dir = await makeTempDir({ prefix: "check-words-" })
   const acceptor = await unpackAcceptor(zhfst, dir.path)
-  const plain = path.join(dir.path, "plain.hfst")
-  await output("hfst-fst2fst", ["-q", "-t", "-o", plain, acceptor])
+  const words = Iterator.from(await lexiconWords(acceptor)).filter(usable)
+    .take(MAX_WORDS).toArray()
 
-  // The first few do in nearly every language, and in some, such as Chippewa,
-  // finding thousands takes many minutes.
-  for (const count of [100, 2000]) {
-    const candidates = (await bestWords(plain, count)).slice(0, 100)
-      .map((correct) => ({
-        correct,
-        misspellings: [...correct.matchAll(/\p{L}/gu)].map((letter) =>
-          correct.slice(0, letter.index) + letter + correct.slice(letter.index)
-        ).reverse(),
-      }))
-    if (candidates.length === 0) continue
+  // The first few do in nearly every language.
+  for (let from = 0; from < words.length; from += 100) {
+    const candidates = words.slice(from, from + 100).map((correct) => ({
+      correct,
+      misspellings: [...correct.matchAll(/\p{L}/gu)].map((letter) =>
+        correct.slice(0, letter.index) + letter + correct.slice(letter.index)
+      ).reverse(),
+    }))
     const known = await accepted(
       acceptor,
       candidates.flatMap(({ correct, misspellings }) => [

@@ -1,4 +1,4 @@
-import { rejects, strictEqual } from "node:assert/strict"
+import { deepStrictEqual, rejects, strictEqual } from "node:assert/strict"
 import * as path from "@std/path"
 import { makeTempDir } from "~/util/temp.ts"
 
@@ -9,7 +9,9 @@ const { checkDrb, checkWords } = await import("./check.ts")
 const { bundleSpeller, spellerFiles, stageSpeller } = await import(
   "./speller.ts"
 )
-const { hasTools, makeSpeller } = await import("./speller_testing.ts")
+const { hasTools, makeLexicon, makeSpeller } = await import(
+  "./speller_testing.ts"
+)
 
 const LANGUAGES = {
   "crk": ["nipâw", "atim", "êkwa"],
@@ -19,7 +21,8 @@ const LANGUAGES = {
   "am": ["ሰላም", "ውሃ"],
   "ar": ["كتاب", "سلام"],
   "ka": ["გამარჯობა", "წყალი"],
-  "hi": ["नमस्ते", "पानी"],
+  // Not नमस्ते: hfst makes one symbol of its स्ते, and the runtime reads two.
+  "hi": ["नमक", "पानी"],
   // A letter with a mark of its own, not one character.
   "yo": ["ọ̀rọ̀", "ẹ̀kọ́"],
 }
@@ -58,6 +61,25 @@ Deno.test({
         name,
       )
     }
+  },
+})
+
+Deno.test({
+  name: "a lexicon that takes any name or acronym still has a misspelling",
+  ignore: !hasTools,
+  fn: async () => {
+    using dir = await makeTempDir({ prefix: "spellers-" })
+    const zhfst = path.join(dir.path, spellerFiles("so").zhfst)
+    // Somali's, which also takes a letter doubled in some of its words.
+    const names = "[A|E|R|Y] [a|e|r|y]* | [A|E|R|Y]+"
+    await makeLexicon(dir.path, "so", `${names} | {aar} | {aarr} | {yare}`)
+    deepStrictEqual(await checkWords(zhfst), {
+      correct: "aar",
+      misspelt: "aaar",
+    })
+
+    await makeLexicon(dir.path, "so", "[a|e|r|y]+")
+    await rejects(checkWords(zhfst), /so-desktop\.zhfst has no word to check/)
   },
 })
 
