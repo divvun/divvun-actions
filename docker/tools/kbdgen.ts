@@ -3,22 +3,27 @@ import { assetTarget } from "../../util/asset_name.ts"
 import { recordInstalledTool } from "../../util/image_manifest.ts"
 
 const REPO = "divvun/kbdgen"
-const RELEASE_TAG = "v4-latest"
-const TARGET = "x86_64-unknown-linux-gnu"
 
-/** Bump to pull a newer `v4-latest` build into the Linux image. */
-const REFRESH = "2026-12-22"
+/**
+ * The last build of kbdgen's `v4` branch that gives phone keyboards .bhfst
+ * spellers, as the Divvun Keyboards app reads them. Its assets are never
+ * replaced, unlike those of `v4-latest`, whose kbdgen names proofing packages:
+ * only the Dev Keyboards app is built with that (actions/keyboard/kbdgen.ts).
+ * macos-image-templates has the same tag for the macOS agents: change the two
+ * together.
+ */
+const RELEASE_TAG = "bhfst-spellers"
+const TARGET = "x86_64-unknown-linux-gnu"
 
 /**
  * Install kbdgen. On Linux, where only the Android keyboard builds run it, it
- * is v4, from the rolling release its `v4` branch replaces on every build, as
- * on the macOS agents. Its assets are the bare binaries. The Windows keyboard
- * builds fetch v4 themselves where they need it, and otherwise run the older
- * one in this image.
+ * is v4, from RELEASE_TAG, as on the macOS agents. Its assets are the bare
+ * binaries. The Windows keyboard builds fetch v4 themselves where they need
+ * it, and otherwise run the older one in this image.
  */
 export function kbdgen(): Tool {
   return {
-    name: `kbdgen (${RELEASE_TAG} @ ${REFRESH} on Linux)`,
+    name: `kbdgen (${RELEASE_TAG} on Linux)`,
     render: (ctx) => {
       if (ctx.platform === "windows") {
         return [
@@ -35,7 +40,6 @@ export function kbdgen(): Tool {
       // grep instead of jq so we don't add a dependency just for this.
       return [
         `RUN set -eu && \\`,
-        `    echo 'kbdgen ${RELEASE_TAG} refresh: ${REFRESH}' && \\`,
         `    URL=$(curl -fsSL https://api.github.com/repos/${REPO}/releases/tags/${RELEASE_TAG} \\`,
         `          | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/kbdgen_${
           assetTarget(TARGET)

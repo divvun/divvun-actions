@@ -261,14 +261,13 @@ RUN curl -fsSL 'https://pahkat.uit.no/devtools/download/pahkat-uploader?platform
     bsdtar -xf pahkat-uploader.txz -C /usr/local && \
     rm pahkat-uploader.txz
 
-# kbdgen (v4-latest @ 2026-12-22 on Linux)
+# kbdgen (bhfst-spellers on Linux)
 RUN set -eu && \
-    echo 'kbdgen v4-latest refresh: 2026-12-22' && \
-    URL=$(curl -fsSL https://api.github.com/repos/divvun/kbdgen/releases/tags/v4-latest \
+    URL=$(curl -fsSL https://api.github.com/repos/divvun/kbdgen/releases/tags/bhfst-spellers \
           | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/kbdgen_x86-64-unknown-linux-gnu_[^"]*"' \
           | head -1 \
           | sed -E 's/.*"(https:[^"]+)"$/\1/') && \
-    test -n "$URL" || { echo 'no kbdgen asset for x86_64-unknown-linux-gnu on v4-latest' >&2; exit 1; } && \
+    test -n "$URL" || { echo 'no kbdgen asset for x86_64-unknown-linux-gnu on bhfst-spellers' >&2; exit 1; } && \
     echo "installing $URL" && \
     mkdir -p /etc/divvun-actions && echo "kbdgen $URL" >> /etc/divvun-actions/installed-tools && \
     curl -fsSL "$URL" -o /tmp/kbdgen && \
