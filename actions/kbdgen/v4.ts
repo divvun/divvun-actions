@@ -1,7 +1,8 @@
 // kbdgen's `v4` branch never reaches pahkat. Its builds publish kbdgen and
 // the text service installer to the KBDGEN_V4_TAG prerelease, which the
 // "kbdgen v4 (test)" group of a format 4 keyboard's pipeline builds from, and
-// which the Linux and macOS agents have kbdgen from.
+// which the Dev Keyboards app's builds have kbdgen from
+// (actions/keyboard/kbdgen.ts).
 
 import * as builder from "~/builder.ts"
 

@@ -1,11 +1,11 @@
 /**
  * Whether the parts of a phone keyboard app fit each other. kbdgen fills in
- * the app's template, whose `main` it clones, with layouts from the keyboard-*
- * repositories' `main`, while kbdgen itself is the one in the agent's image.
- * So a change that all of them make reaches a build in pieces, and pieces that
- * do not fit can still build: a kbdgen that names proofing packages, filling
- * in a template that reads .bhfst spellers, makes an app without suggestions
- * and no error.
+ * the app's template, of which it clones one branch, with layouts from the
+ * keyboard-* repositories' `main`, while kbdgen itself is the agent's, or the
+ * newest for the Dev Keyboards app (kbdgen.ts). So a change that all of them
+ * make reaches a build in pieces, and pieces that do not fit can still build: a
+ * kbdgen that names proofing packages, filling in a template that reads .bhfst
+ * spellers, makes an app without suggestions and no error.
  */
 import { Buffer } from "node:buffer"
 import { KeyboardType } from "~/actions/keyboard/types.ts"
@@ -36,18 +36,24 @@ const IOS_PROJECT = "GiellaKeyboard.xcodeproj/project.pbxproj"
 const PROOFING_KEY = "proofingPackage"
 const SPELLER_KEYS = ["spellerPackageKey", "spellerPath"]
 
+/**
+ * The branch of the templates that a kbdgen with this name in it clones. One
+ * without it clones their default branch.
+ */
+const PROOFING_BRANCH = "proofing-bundles"
+
 /** One of the parts, and whether it takes proofing packages. */
 export type Part = { name: string; proofing: boolean }
 
 const NEWER_KBDGEN =
-  "Build it on an agent whose image was made since kbdgen's v4-latest release took proofing packages: divvun-actions' docker/tools/kbdgen.ts for Linux, macos-image-templates for macOS."
+  "Its app needs the kbdgen that kbdgen's v4-latest release has: divvun-actions' actions/keyboard/kbdgen.ts gives it to an app, and docker/tools/kbdgen.ts and macos-image-templates choose the one in the agents' images."
 
 /** What is wrong with filling in `template` with `kbdgen`, if anything is. */
 export function templateMismatch(kbdgen: Part, template: Part): string | null {
   if (kbdgen.proofing === template.proofing) return null
   return template.proofing
     ? `${kbdgen.name} is too old for ${template.name}, which spells with proofing packages that this kbdgen does not know. ${NEWER_KBDGEN}`
-    : `${template.name} is too old for ${kbdgen.name}, which gives keyboards proofing packages. The template reads .bhfst spellers, so its app would have no suggestions. Merge the template's change to proofing packages into its main.`
+    : `${template.name} is too old for ${kbdgen.name}, which gives keyboards proofing packages. The template reads .bhfst spellers, so its app would have no suggestions. Merge the template's change to proofing packages into the branch that this kbdgen clones.`
 }
 
 /** The keys of a layout's `iOS` config and those of its `android` config. */
@@ -121,33 +127,29 @@ async function read(command: string, args: string[]): Promise<string> {
   return stdout.trim()
 }
 
-let kbdgenPart: Promise<Part> | undefined
-
 /**
- * The agent's kbdgen. Its version says nothing of what it knows, since
- * v4-latest is replaced without a new one, so its binary is searched for the
- * key's name.
+ * The kbdgen on PATH, and the branch of the templates it clones, if it names
+ * one. Its version says nothing of what it knows, since v4-latest is replaced
+ * without a new one, so its binary is searched for the names.
  */
-function agentKbdgen(): Promise<Part> {
-  kbdgenPart ??= (async () => {
-    const file = await read("which", ["kbdgen"])
-    const version = await read(file, ["--version"])
-    const binary = Buffer.from(await Deno.readFile(file))
-    return {
-      name: `${version} (${file})`,
-      proofing: binary.includes(PROOFING_KEY),
-    }
-  })()
-  return kbdgenPart
+async function pathKbdgen(): Promise<Part & { branch: string | null }> {
+  const file = await read("which", ["kbdgen"])
+  const version = await read(file, ["--version"])
+  const binary = Buffer.from(await Deno.readFile(file))
+  return {
+    name: `${version} (${file})`,
+    proofing: binary.includes(PROOFING_KEY),
+    branch: binary.includes(PROOFING_BRANCH) ? PROOFING_BRANCH : null,
+  }
 }
 
 /**
- * Fail unless the agent's kbdgen, and for iOS its Xcode, can build the
+ * Fail unless the kbdgen on PATH, and for iOS the agent's Xcode, can build the
  * template that kbdgen is about to clone.
  */
 export async function checkTemplate(keyboardType: MobileKeyboard) {
   const { repo, file, proofing } = TEMPLATES[keyboardType]
-  const kbdgen = await agentKbdgen()
+  const kbdgen = await pathKbdgen()
 
   using clone = await makeTempDir({ prefix: "keyboard-template-" })
   await read("git", [
@@ -156,13 +158,14 @@ export async function checkTemplate(keyboardType: MobileKeyboard) {
     "--depth=1",
     "--filter=blob:none",
     "--no-checkout",
+    ...(kbdgen.branch ? ["--branch", kbdgen.branch] : []),
     `https://github.com/${repo}.git`,
     clone.path,
   ])
   const git = (...args: string[]) => read("git", ["-C", clone.path, ...args])
   const commit = await git("rev-parse", "--short", "HEAD")
   const template = {
-    name: `${repo} at ${commit}`,
+    name: `${repo}${kbdgen.branch ? `'s ${kbdgen.branch}` : ""} at ${commit}`,
     proofing: (await git("show", `HEAD:${file}`)).includes(proofing),
   }
   logger.info(`Building ${template.name} with ${kbdgen.name}`)
@@ -178,10 +181,10 @@ export async function checkTemplate(keyboardType: MobileKeyboard) {
   if (problem != null) throw ExpectedError.create(problem)
 }
 
-/** Fail unless the agent's kbdgen can read the layouts fetched into the bundle. */
+/** Fail unless the kbdgen on PATH can read the layouts fetched into the bundle. */
 export async function checkLayouts(bundlePath: string) {
   const problem = layoutMismatch(
-    await agentKbdgen(),
+    await pathKbdgen(),
     await Kbdgen.loadLayouts(bundlePath),
   )
   if (problem != null) throw ExpectedError.create(problem)
