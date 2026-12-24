@@ -42,7 +42,7 @@ import * as target from "~/target.ts"
 import { downloadCompressedArtifacts } from "~/util/compressed_artifact.ts"
 import { ExpectedError } from "~/util/error.ts"
 import { globFiles, globOneFile } from "~/util/glob.ts"
-import { GitHub } from "~/util/github.ts"
+import { fitsInRelease, GitHub } from "~/util/github.ts"
 import { createSignedChecksums, release } from "~/util/hash.ts"
 import {
   PAHKAT_ARTIFACT_SUFFIX,
@@ -1160,7 +1160,17 @@ export async function runLangAnalyserDeploy() {
   await Deno.rename(ANALYSER_DRB, drbFile)
 
   const releaseTag = isAnalyserReleaseTag ? tag! : `${packageName}/dev-latest`
-  const artifacts = [fstFile, drbFile]
+  const artifacts = [fstFile]
+  if (await fitsInRelease(drbFile)) {
+    artifacts.push(drbFile)
+  } else {
+    const message = `${drbFile} is over the 2 GiB GitHub allows a release ` +
+      `file, so ${releaseTag} is published without it.`
+    logger.warning(message)
+    await builder.annotate("warning", "analyser-drb-size", message).catch((e) =>
+      logger.warning(`Could not annotate the build: ${e}`)
+    )
+  }
   const { checksumFile, signatureFile } = await createSignedChecksums(
     artifacts,
     await builder.ciKey(),

@@ -2,6 +2,13 @@ import * as path from "@std/path"
 import logger from "./log.ts"
 import { makeTempDir } from "./temp.ts"
 
+/** GitHub refuses a release file of this many bytes or more. */
+export const RELEASE_ASSET_LIMIT = 2 ** 31
+
+export async function fitsInRelease(file: string): Promise<boolean> {
+  return (await Deno.stat(file)).size < RELEASE_ASSET_LIMIT
+}
+
 /** A non-zero `gh api` exit. `status` is the HTTP code when `gh` reported one. */
 export class GitHubApiError extends Error {
   readonly status: number | null
