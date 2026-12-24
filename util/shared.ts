@@ -521,9 +521,21 @@ export class PahkatUploader {
   }
 
   /**
-   * Create the package in the pahkat repo if it doesn't exist yet. `upload`
-   * only PATCHes, which reposrv answers with 404 for an unknown package.
+   * Whether the pahkat repo has the package. `upload` only PATCHes, which
+   * reposrv answers with 404 for an unknown package.
    */
+  static async hasPackage(repoPackageUrl: string): Promise<boolean> {
+    const response = await fetch(`${repoPackageUrl}/index.toml`)
+    await response.body?.cancel()
+    if (!response.ok && response.status !== 404) {
+      throw new Error(
+        `Could not check for pahkat package at ${repoPackageUrl}: ${response.status} ${response.statusText}`,
+      )
+    }
+    return response.ok
+  }
+
+  /** Create the package in the pahkat repo if it doesn't exist yet. */
   static async ensurePackage(
     repoPackageUrl: string,
     metadata: {
@@ -538,15 +550,8 @@ export class PahkatUploader {
       return
     }
 
-    const existing = await fetch(`${repoPackageUrl}/index.toml`)
-    await existing.body?.cancel()
-    if (existing.ok) {
+    if (await PahkatUploader.hasPackage(repoPackageUrl)) {
       return
-    }
-    if (existing.status !== 404) {
-      throw new Error(
-        `Could not check for pahkat package at ${repoPackageUrl}: ${existing.status} ${existing.statusText}`,
-      )
     }
 
     logger.info(`Creating pahkat package at ${repoPackageUrl}`)

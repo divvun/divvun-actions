@@ -74,6 +74,13 @@ export default async function keyboardDeploy({
   secrets,
 }: Props) {
   const repoPackageUrl = `${pahkatRepo}packages/${packageId}`
+  if (
+    Deno.env.get("PAHKAT_NO_DEPLOY") !== "true" &&
+    !await PahkatUploader.hasPackage(repoPackageUrl)
+  ) {
+    await noteUndeployed(packageId, keyboardType, pahkatRepo)
+    return
+  }
   const artifactInfo = createArtifactInfo(payloadPath, artifactUrl)
 
   const metadata = keyboardType === KeyboardType.MacOS
@@ -113,6 +120,28 @@ export default async function keyboardDeploy({
       skipArtifactUpload: artifactUrl != null,
     },
   )
+}
+
+/**
+ * Say in the log and on the build's page that `pahkatRepo` has no package to
+ * deploy to. That server is being replaced, so keyboards get no new packages
+ * there; the "Publish to Pahkat" step publishes them to its successor.
+ */
+async function noteUndeployed(
+  packageId: string,
+  keyboardType: KeyboardType,
+  pahkatRepo: string,
+) {
+  const platform = keyboardType === KeyboardType.MacOS ? "macOS" : "Windows"
+  const note =
+    `The ${platform} keyboard was not deployed to ${pahkatRepo}, which has no ` +
+    `package ${packageId} and gets no new ones, as it is being replaced.`
+  logger.warning(note)
+  try {
+    await builder.annotate("info", `undeployed-${keyboardType}`, note)
+  } catch (error) {
+    logger.warning(`Could not annotate the skipped deploy: ${error}`)
+  }
 }
 
 function createArtifactInfo(
