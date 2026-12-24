@@ -4,6 +4,7 @@
 import * as path from "@std/path"
 import * as builder from "~/builder.ts"
 import {
+  KBDGEN_DEV_TAG,
   KBDGEN_NAME,
   KBDGEN_REPO,
   KBDGEN_V4_TAG,
@@ -22,9 +23,9 @@ import { downloadVerifiedReleaseAsset } from "./release_asset.ts"
 import { downloadTipInstaller } from "./tip.ts"
 
 /**
- * `production`: kbdgen and kbdi from pahkat's nightly devtools. kbdgen builds
- * `x86` and `x64` layout DLLs, which the installers ship as `i386`, `amd64`
- * and `wow64`.
+ * `production`: kbdgen from the KBDGEN_DEV_TAG prerelease of KBDGEN_REPO, and
+ * kbdi from pahkat's nightly devtools. kbdgen builds `x86` and `x64` layout
+ * DLLs, which the installers ship as `i386`, `amd64` and `wow64`.
  *
  * `v4`: kbdgen and the text service installer from the KBDGEN_V4_TAG
  * prerelease of KBDGEN_REPO, and kbdi from the KBDI_V4_TAG prerelease of
@@ -65,39 +66,53 @@ export async function prepareWindowsToolchain(
   workDir: string,
 ): Promise<KeyboardToolchain> {
   if (kind === "production") {
+    const kbdgen = await downloadWindowsKbdgen(KBDGEN_DEV_TAG, workDir)
     await PahkatPrefix.bootstrap(["devtools"], "nightly")
     logger.debug("Installing kbdi")
-    await PahkatPrefix.install(["kbdi", "kbdgen"])
+    await PahkatPrefix.install(["kbdi"])
     logger.debug("Installed kbdi")
     return {
       kind,
-      kbdgen: "kbdgen",
+      kbdgen,
       kbdiBinDir: path.join(PahkatPrefix.path, "pkg", "kbdi", "bin"),
     }
   }
 
   await checkLayoutDllToolchain()
-  const kbdgenDir = path.join(workDir, "kbdgen")
   const tipDir = path.join(workDir, "tip")
-  await Deno.mkdir(kbdgenDir)
   await Deno.mkdir(tipDir)
+  return {
+    kind,
+    kbdgen: await downloadWindowsKbdgen(KBDGEN_V4_TAG, workDir),
+    kbdiBinDir: await downloadKbdi(workDir),
+    tipInstaller: await downloadTipInstaller(KBDGEN_V4_TAG, tipDir),
+  }
+}
+
+/**
+ * The Windows kbdgen of KBDGEN_REPO's `tag` prerelease, checked against its
+ * BLAKE3SUMS and known to run, in `<workDir>/kbdgen`. The kbdgen in the
+ * agents' image and the newest one pahkat's client can install, both from May
+ * 2025, cannot build a bundle with more than one Windows layout.
+ */
+export async function downloadWindowsKbdgen(
+  tag: string,
+  workDir: string,
+): Promise<string> {
+  const directory = path.join(workDir, "kbdgen")
+  await Deno.mkdir(directory)
   const kbdgen = await downloadVerifiedReleaseAsset({
     repo: KBDGEN_REPO,
-    tag: KBDGEN_V4_TAG,
+    tag,
     ghPattern: assetGhPattern(KBDGEN_NAME, KBDGEN_WINDOWS_TARGET, "exe"),
     pattern: new RegExp(
       assetPsPattern(KBDGEN_NAME, KBDGEN_WINDOWS_TARGET, "exe"),
     ),
     label: "kbdgen",
-    directory: kbdgenDir,
+    directory,
   })
   await builder.exec(kbdgen, ["-V"])
-  return {
-    kind,
-    kbdgen,
-    kbdiBinDir: await downloadKbdi(workDir),
-    tipInstaller: await downloadTipInstaller(KBDGEN_V4_TAG, tipDir),
-  }
+  return kbdgen
 }
 
 /**

@@ -2,10 +2,14 @@ import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
 import * as target from "~/target.ts"
 import * as builder from "~/builder.ts"
 import { downloadBinaryCmd } from "~/util/artifact_download.ts"
-import { isKbdgenV4Build, KBDGEN_WINDOWS_TARGET } from "~/actions/kbdgen/v4.ts"
+import {
+  isKbdgenV4Build,
+  KBDGEN_WINDOWS_TARGET,
+  kbdgenPrerelease,
+} from "~/actions/kbdgen/v4.ts"
 import { hasTextService } from "~/actions/kbd-tsf/installer.ts"
 import { TIP_BUILD_KEY, tipSteps } from "./tip.ts"
-import { v4PublishStep } from "./v4.ts"
+import { kbdgenPublishStep } from "./v4.ts"
 
 export const platforms = {
   macos: ["x86_64-apple-darwin", "aarch64-apple-darwin"],
@@ -158,9 +162,13 @@ export function pipelineKbdgen() {
     })
   }
 
-  if (isKbdgenV4Build()) {
-    pipeline.steps.push(v4PublishStep(
-      textService ? [...binaryStepKeys, TIP_BUILD_KEY] : binaryStepKeys,
+  const prerelease = kbdgenPrerelease()
+  if (prerelease) {
+    pipeline.steps.push(kbdgenPublishStep(
+      prerelease,
+      textService && isKbdgenV4Build()
+        ? [...binaryStepKeys, TIP_BUILD_KEY]
+        : binaryStepKeys,
       command,
     ))
   }

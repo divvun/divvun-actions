@@ -1164,7 +1164,7 @@ export class Kbdgen {
 
   static async buildWindows(
     bundlePath: string,
-    kbdgen = "kbdgen",
+    kbdgen: string,
   ): Promise<string> {
     const abs = path.resolve(bundlePath)
     const cwd = Deno.cwd()

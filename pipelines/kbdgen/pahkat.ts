@@ -4,6 +4,7 @@
 
 import * as path from "@std/path"
 import * as toml from "@std/toml"
+import { KBDGEN_DEV_TAG } from "~/actions/kbdgen/v4.ts"
 import * as builder from "~/builder.ts"
 import {
   type Arch,
@@ -18,13 +19,6 @@ import { makeTempDir } from "~/util/temp.ts"
 import { kbdgenPath, platforms } from "./mod.ts"
 
 const PACKAGE = "kbdgen"
-
-/**
- * The GitHub release the attestation names. kbdgen's main builds are
- * published under none, so this names the rolling prerelease other tools'
- * main builds have, which kbdgen does not have.
- */
-const DEV_TAG = "dev-latest"
 
 /**
  * Publish this build's kbdgen for every target as one release, versioned as
@@ -66,7 +60,7 @@ export async function runKbdgenPahkatPublish() {
   await publishRelease({
     package: PACKAGE,
     version,
-    tag: DEV_TAG,
+    tag: KBDGEN_DEV_TAG,
     metadata: {
       names: { en: "kbdgen" },
       authors: ["Divvun"],

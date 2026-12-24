@@ -42,7 +42,7 @@ type TipRecord = {
 
 /**
  * Release for a `kbd-tsf-v*` tag, dev for main, v4 for kbdgen's v4 branch
- * (published with kbdgen by runKbdgenPublishV4), otherwise nothing published.
+ * (published with kbdgen by runKbdgenPublish), otherwise nothing published.
  */
 export function tipReleaseMode(): "release" | "dev" | "v4" | null {
   if (builder.env.pullRequest && builder.env.pullRequest !== "false") {
@@ -60,7 +60,7 @@ export function tipReleaseMode(): "release" | "dev" | "v4" | null {
 /**
  * The steps that turn the x64 Windows kbdgen that `kbdgenStep` signed into a
  * text service installer, and publish it from main and from release tags. On
- * the v4 branch, the kbdgen v4 publish step publishes it instead.
+ * the v4 branch, the kbdgen publish step publishes it instead.
  */
 export function tipSteps(
   kbdgenStep: string,

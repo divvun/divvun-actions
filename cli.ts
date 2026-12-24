@@ -153,7 +153,7 @@ import {
 import { pipelineKbdgen } from "./pipelines/kbdgen/mod.ts"
 import { runKbdgenPahkatPublish } from "./pipelines/kbdgen/pahkat.ts"
 import { runTipInstaller, runTipPublish } from "./pipelines/kbdgen/tip.ts"
-import { runKbdgenPublishV4 } from "./pipelines/kbdgen/v4.ts"
+import { runKbdgenPublish } from "./pipelines/kbdgen/v4.ts"
 import { runKeyboardPahkatPublish } from "./pipelines/keyboard/pahkat.ts"
 import { pipelineKbdi, runKbdiPublish } from "./pipelines/kbdi/mod.ts"
 import {
@@ -398,7 +398,7 @@ const keyboardActions: ActionParser[] = [
   action("keyboard-statsd-publish", runKeyboardStatsdPublish),
   action("kbdgen-deploy", runKbdgenDeploy),
   action("kbdgen-pahkat-publish", runKbdgenPahkatPublish),
-  action("kbdgen-publish-v4", runKbdgenPublishV4),
+  action("kbdgen-publish", runKbdgenPublish),
   action("kbdi-publish", runKbdiPublish),
   action("kbd-tsf-installer", runTipInstaller),
   action("kbd-tsf-publish", runTipPublish),

@@ -83,7 +83,7 @@ const GENERATED = [
   ["kbdgen-pahkat-publish"],
   ["kbd-tsf-installer"],
   ["kbd-tsf-publish"],
-  ["kbdgen-publish-v4"],
+  ["kbdgen-publish"],
   ["kbdi-publish"],
   ["keyboard-viewer-lint"],
   ["keyboard-viewer-deploy"],

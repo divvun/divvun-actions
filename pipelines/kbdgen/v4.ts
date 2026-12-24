@@ -5,8 +5,9 @@ import * as builder from "~/builder.ts"
 import {
   isKbdgenV4Build,
   KBDGEN_NAME,
-  KBDGEN_V4_TAG,
   KBDGEN_WINDOWS_TARGET,
+  type KbdgenPrerelease,
+  kbdgenPrerelease,
 } from "~/actions/kbdgen/v4.ts"
 import { hasTextService } from "~/actions/kbd-tsf/installer.ts"
 import type { CommandStep } from "~/builder/pipeline.ts"
@@ -20,19 +21,20 @@ import { downloadTipAsset } from "./tip.ts"
 
 /**
  * Publishes the kbdgen binary of every target, signed for Windows and macOS,
- * and the text service to KBDGEN_V4_TAG.
+ * to `prerelease`, and from the v4 branch the text service with them.
  */
-export function v4PublishStep(
+export function kbdgenPublishStep(
+  prerelease: KbdgenPrerelease,
   dependsOn: string[],
   command: (input: CommandStep) => CommandStep,
 ): CommandStep {
   return command({
-    label: `Publish kbdgen v4 (${KBDGEN_V4_TAG})`,
-    command: "divvun-actions run kbdgen-publish-v4",
+    label: `Publish (${prerelease.tag})`,
+    command: "divvun-actions run kbdgen-publish",
     depends_on: dependsOn,
     agents: { queue: "linux" },
     concurrency: 1,
-    concurrency_group: `kbdgen/${KBDGEN_V4_TAG}`,
+    concurrency_group: `kbdgen/${prerelease.tag}`,
   })
 }
 
@@ -77,14 +79,17 @@ async function downloadKbdgenBinaries(
 }
 
 /**
- * Replaces KBDGEN_V4_TAG's assets with this build's kbdgen for every target,
- * as `kbdgen_<target>_<version>[.exe]`, and its signed text service installer,
+ * Replaces the assets of this branch's prerelease (kbdgenPrerelease) with
+ * this build's kbdgen for every target, as `kbdgen_<target>_<version>[.exe]`,
+ * and from the v4 branch its signed text service installer,
  * `divvun-tip_windows_<version>.exe`, with a minisigned BLAKE3SUMS of all of
- * them.
+ * them. A text service built from main has a prerelease of its own
+ * (runTipPublish).
  */
-export async function runKbdgenPublishV4() {
-  if (!isKbdgenV4Build() || !builder.env.repo) {
-    throw new Error("Publishing kbdgen v4 needs a push to the v4 branch")
+export async function runKbdgenPublish() {
+  const prerelease = kbdgenPrerelease()
+  if (!prerelease || !builder.env.repo) {
+    throw new Error("Publishing kbdgen needs a push to the main or v4 branch")
   }
   const cargo = toml.parse(await Deno.readTextFile("Cargo.toml")) as {
     package?: { version?: string }
@@ -92,10 +97,10 @@ export async function runKbdgenPublishV4() {
   const version = versionAsDev(
     cargo.package?.version,
     builder.env.buildTimestamp,
-    undefined,
+    prerelease.buildNumber ? builder.env.buildNumber : undefined,
   )
 
-  using work = await makeTempDir({ prefix: "kbdgen-v4-" })
+  using work = await makeTempDir({ prefix: "kbdgen-publish-" })
   const downloads = path.join(work.path, "artifacts")
   const assets = path.join(work.path, "assets")
   await Deno.mkdir(downloads)
@@ -116,21 +121,23 @@ export async function runKbdgenPublishV4() {
     names.push(name)
   }
 
-  if (hasTextService(".")) {
-    names.push((await downloadTipAsset(assets)).name)
-  } else {
-    logger.warning("No crates/kbd-tsf in this commit; publishing kbdgen only")
+  if (isKbdgenV4Build()) {
+    if (hasTextService(".")) {
+      names.push((await downloadTipAsset(assets)).name)
+    } else {
+      logger.warning("No crates/kbd-tsf in this commit; publishing kbdgen only")
+    }
   }
 
   const { checksumFile, signatureFile } = await createSignedChecksums(
     names,
     await builder.ciKey(),
-    release(builder.env, { tag: KBDGEN_V4_TAG, version }),
+    release(builder.env, { tag: prerelease.tag, version }),
     assets,
   )
-  logger.info(`Publishing to ${KBDGEN_V4_TAG}: ${names.join(", ")}`)
+  logger.info(`Publishing to ${prerelease.tag}: ${names.join(", ")}`)
   await new GitHub(builder.env.repo).updateRelease(
-    KBDGEN_V4_TAG,
+    prerelease.tag,
     [
       ...names.map((name) => path.join(assets, name)),
       checksumFile,
@@ -139,7 +146,7 @@ export async function runKbdgenPublishV4() {
     {
       draft: false,
       prerelease: true,
-      name: `kbdgen v4 ${version}`,
+      name: prerelease.name(version),
     },
   )
 }
