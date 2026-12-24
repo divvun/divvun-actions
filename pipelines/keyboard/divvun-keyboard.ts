@@ -521,6 +521,25 @@ function isFormat4Bundle(bundlePath: string): boolean {
   }
 }
 
+/**
+ * Whether the bundle has a target for the platform, `targets/<platform>.yaml`.
+ * A phone-only keyboard has neither desktop one: its layouts are built into
+ * the Divvun Keyboards apps, and nothing in its own repository. A bundle whose
+ * targets cannot be read is left to the build steps, which say what is wrong.
+ */
+function hasTarget(
+  bundlePath: string,
+  platform: "macos" | "windows",
+): boolean {
+  try {
+    return [...Deno.readDirSync(path.join(bundlePath, "targets"))].some(
+      (entry) => entry.name === `${platform}.yaml`,
+    )
+  } catch {
+    return true
+  }
+}
+
 /** What a kbdgen v4 build's installer name adds to the repository's name. */
 const KBDGEN_V4_PACKAGE_SUFFIX = "-kbdgen-v4-outto"
 
@@ -684,9 +703,15 @@ export function pipelineDesktopKeyboard() {
   // Only main publishes to the rolling dev-latest release; a branch build
   // would otherwise overwrite its assets with a one-off.
   const isMain = builder.env.branch === "main"
+  const bundlePath = desktopKeyboardBundlePath()
+  const hasMacos = hasTarget(bundlePath, "macos")
+  const hasWindows = hasTarget(bundlePath, "windows")
 
-  const outtoSteps: CommandStep[] = [
-    command({
+  const outtoSteps: CommandStep[] = []
+  const outtoBuilds: string[] = []
+  if (hasWindows) {
+    outtoBuilds.push("build-windows-outto")
+    outtoSteps.push(command({
       label: "Build Divvun Keyboard for Windows (outto)",
       key: "build-windows-outto",
       command: "divvun-actions run divvun-keyboard-windows outto",
@@ -694,8 +719,11 @@ export function pipelineDesktopKeyboard() {
       agents: {
         queue: "windows",
       },
-    }),
-    command({
+    }))
+  }
+  if (hasMacos) {
+    outtoBuilds.push("build-macos-outto")
+    outtoSteps.push(command({
       label: "Build Divvun Keyboard for macOS (outto)",
       key: "build-macos-outto",
       command: "divvun-actions run divvun-keyboard-macos outto",
@@ -703,8 +731,8 @@ export function pipelineDesktopKeyboard() {
       agents: {
         queue: "macos",
       },
-    }),
-  ]
+    }))
+  }
 
   if (isMain) {
     outtoSteps.push(
@@ -714,7 +742,7 @@ export function pipelineDesktopKeyboard() {
         // The builds are soft_fail, so this still runs when one platform did
         // not produce an installer. It publishes whatever did build and fails
         // only when nothing signed came out of either.
-        depends_on: ["build-windows-outto", "build-macos-outto"],
+        depends_on: outtoBuilds,
         agents: {
           queue: "linux",
         },
@@ -725,7 +753,7 @@ export function pipelineDesktopKeyboard() {
   outtoSteps.push(command({
     label: "Publish to Pahkat",
     command: "divvun-actions run keyboard-pahkat-publish",
-    depends_on: ["build-windows-outto", "build-macos-outto"],
+    depends_on: outtoBuilds,
     allow_dependency_failure: true,
     soft_fail: true,
     agents: {
@@ -733,27 +761,38 @@ export function pipelineDesktopKeyboard() {
     },
   }))
 
-  const pipeline: BuildkitePipeline = {
-    steps: [
-      // TODO: 2025-09-04 re-enable this once windows bundling components are updated.
-      // This is turned off for now because it currently creates an installer that appears
-      // to work, but does not actually install a keyboard on Win10/Win11.
-      // command({
-      //   label: "Build Divvun Keyboard for Windows",
-      //   key: "build-windows",
-      //   command: "divvun-actions run divvun-keyboard-windows",
-      //   agents: {
-      //     queue: "windows",
-      //   },
-      // }),
-      // command({
-      //   label: "Deploy Windows",
-      //   command: "divvun-actions run divvun-keyboard-deploy-windows",
-      //   depends_on: "build-windows",
-      //   agents: {
-      //     queue: "linux",
-      //   },
-      // }),
+  const pipeline: BuildkitePipeline = { steps: [] }
+  if (outtoBuilds.length === 0) {
+    pipeline.steps.push({
+      label: "No desktop keyboard",
+      command:
+        `echo '${bundlePath} has neither a macOS nor a Windows target, so this repository builds nothing: its layouts go into the phone apps'`,
+      agents: {
+        queue: "linux",
+      },
+    })
+  }
+  // TODO: 2025-09-04 re-enable this once windows bundling components are updated.
+  // This is turned off for now because it currently creates an installer that appears
+  // to work, but does not actually install a keyboard on Win10/Win11.
+  // command({
+  //   label: "Build Divvun Keyboard for Windows",
+  //   key: "build-windows",
+  //   command: "divvun-actions run divvun-keyboard-windows",
+  //   agents: {
+  //     queue: "windows",
+  //   },
+  // }),
+  // command({
+  //   label: "Deploy Windows",
+  //   command: "divvun-actions run divvun-keyboard-deploy-windows",
+  //   depends_on: "build-windows",
+  //   agents: {
+  //     queue: "linux",
+  //   },
+  // }),
+  if (hasMacos) {
+    pipeline.steps.push(
       command({
         label: "Build Divvun Keyboard for macOS",
         key: "build-macos",
@@ -770,17 +809,19 @@ export function pipelineDesktopKeyboard() {
           queue: "linux",
         },
       }),
-      // Side group: outto builds, plus the dev-latest publish on main. Still
-      // isolated from the legacy Pahkat build/deploy chain — group key "outto"
-      // is intentionally not used in any depends_on outside this group, and
-      // the builds stay soft_fail so an outto regression cannot redden a
-      // keyboard build.
-      {
-        group: "Outto",
-        key: "outto",
-        steps: outtoSteps,
-      },
-    ],
+    )
+  }
+  if (outtoBuilds.length > 0) {
+    // Side group: outto builds, plus the dev-latest publish on main. Still
+    // isolated from the legacy Pahkat build/deploy chain — group key "outto"
+    // is intentionally not used in any depends_on outside this group, and
+    // the builds stay soft_fail so an outto regression cannot redden a
+    // keyboard build.
+    pipeline.steps.push({
+      group: "Outto",
+      key: "outto",
+      steps: outtoSteps,
+    })
   }
 
   if (isMain && Deno.env.get(STATSD_URL_VARIABLE)) {
