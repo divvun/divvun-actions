@@ -74,6 +74,12 @@ Deno.test("a keyboard is built for the desktop platforms it has targets for", as
   for (const waits of publishedBuilds(both)) {
     deepEqual(waits, ["build-windows-outto", "build-macos-outto"])
   }
+  // A failed build is seen, and what did build is published anyway.
+  for (const step of both) {
+    const publishes = PUBLISH.includes(step.command as string)
+    equal(step.allow_dependency_failure === true, publishes)
+    if (step.key) equal(step.soft_fail, undefined)
+  }
 
   const macos = await steps(["android", "ios", "macos"])
   deepEqual(commands(macos), [...MACOS, MACOS_OUTTO, ...PUBLISH])

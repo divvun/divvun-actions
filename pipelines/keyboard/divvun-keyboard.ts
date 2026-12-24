@@ -342,14 +342,14 @@ async function outtoReleaseName(files: string[]): Promise<string> {
   return buildNumber ? `${name} (build ${buildNumber})` : name
 }
 
-/** Download one artifact glob, tolerating the producing step having soft-failed. */
+/** Download one artifact glob, tolerating the producing step having failed. */
 async function downloadOuttoArtifacts(pattern: string, outputDir: string) {
   try {
     await builder.downloadArtifacts(pattern, outputDir)
   } catch {
     // `buildkite-agent artifact download` exits non-zero when nothing matches.
-    // Both outto builds are soft_fail, so one platform missing is expected
-    // rather than fatal — publishing the one that did build is still useful.
+    // One platform missing is not fatal: publishing the one that did build is
+    // still useful, and the failed build has already turned the build red.
     logger.warning(`No artifacts matched ${pattern}; skipping`)
   }
 }
@@ -375,8 +375,8 @@ export async function runDesktopKeyboardDeployOutto() {
 
   if (files.length === 0) {
     throw new Error(
-      "No signed outto keyboard installers to publish. Both outto build steps " +
-        "are soft_fail, so check whether they actually produced an artifact.",
+      "No signed outto keyboard installers to publish. The deploy runs even " +
+        "when the outto builds fail, so check whether they made one.",
     )
   }
 
@@ -715,7 +715,6 @@ export function pipelineDesktopKeyboard() {
       label: "Build Divvun Keyboard for Windows (outto)",
       key: "build-windows-outto",
       command: "divvun-actions run divvun-keyboard-windows outto",
-      soft_fail: true,
       agents: {
         queue: "windows",
       },
@@ -727,7 +726,6 @@ export function pipelineDesktopKeyboard() {
       label: "Build Divvun Keyboard for macOS (outto)",
       key: "build-macos-outto",
       command: "divvun-actions run divvun-keyboard-macos outto",
-      soft_fail: true,
       agents: {
         queue: "macos",
       },
@@ -739,10 +737,10 @@ export function pipelineDesktopKeyboard() {
       command({
         label: `Deploy outto installers (${OUTTO_DEV_TAG})`,
         command: "divvun-actions run divvun-keyboard-deploy-outto",
-        // The builds are soft_fail, so this still runs when one platform did
-        // not produce an installer. It publishes whatever did build and fails
-        // only when nothing signed came out of either.
+        // It publishes whatever did build, and fails only when nothing signed
+        // came out of either platform.
         depends_on: outtoBuilds,
+        allow_dependency_failure: true,
         agents: {
           queue: "linux",
         },
@@ -814,9 +812,8 @@ export function pipelineDesktopKeyboard() {
   if (outtoBuilds.length > 0) {
     // Side group: outto builds, plus the dev-latest publish on main. Still
     // isolated from the legacy Pahkat build/deploy chain — group key "outto"
-    // is intentionally not used in any depends_on outside this group, and
-    // the builds stay soft_fail so an outto regression cannot redden a
-    // keyboard build.
+    // is intentionally not used in any depends_on outside this group, so an
+    // outto regression turns the build red but holds back no legacy step.
     pipeline.steps.push({
       group: "Outto",
       key: "outto",
