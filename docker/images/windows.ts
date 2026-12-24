@@ -14,7 +14,6 @@ import {
   gitForWindows,
   innoSetup,
   justWindows,
-  kbdgen,
   knownHosts,
   mkdir,
   msklc,
@@ -36,6 +35,7 @@ import {
   uv,
   vcpkg,
 } from "../tools/mod.ts"
+import { versions } from "../versions.ts"
 
 export default defineImage({
   target: "windows",
@@ -67,14 +67,16 @@ export default defineImage({
     setUser("ContainerAdministrator"),
     nodejsWindows(),
     rust({ targets: ["aarch64-pc-windows-msvc", "i686-pc-windows-msvc"] }),
-    rustToolchain({ channel: "nightly", components: ["rust-src"] }),
+    rustToolchain({
+      channel: versions.rustNightly,
+      components: ["rust-src"],
+    }),
     rsigncode(),
     outto(),
     deno(),
     pahkatUploader(),
     awsCli(),
     justWindows(),
-    kbdgen(),
     dockerCliWindows(),
     gh(),
     uv(),

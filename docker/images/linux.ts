@@ -60,6 +60,11 @@ const CLANG_PACKAGES = [
   `python3-clang-${LLVM}`,
 ]
 
+/** cmake needs its data package at its own version, which apt has to be told. */
+const CMAKE_PACKAGES = ["cmake", "cmake-data"].map((name) =>
+  `${name}=${versions.cmakeApt}-0kitware1ubuntu24.04.1`
+)
+
 /**
  * What giella-core and the languages build and test with, besides the tools
  * that actions/lang/common.ts installs and the ones listed below for more than
@@ -123,7 +128,7 @@ export default defineImage({
     "bison",
     "build-essential",
     "ca-certificates",
-    "cmake",
+    ...CMAKE_PACKAGES,
     "containerd.io",
     "curl",
     "docker-buildx-plugin",
@@ -201,9 +206,17 @@ export default defineImage({
         "aarch64-pc-windows-msvc",
       ],
       gitInstalls: [
-        { name: "cross", url: "https://github.com/cross-rs/cross" },
+        {
+          name: "cross",
+          url: "https://github.com/cross-rs/cross",
+          rev: versions.cross,
+        },
       ],
-      binstall: ["just", "cargo-ndk", "cargo-xwin"],
+      binstall: [
+        { name: "just", version: versions.just },
+        { name: "cargo-ndk", version: versions.cargoNdk },
+        { name: "cargo-xwin", version: versions.cargoXwin },
+      ],
     }),
     cargoXwin({ llvm: LLVM }),
     box(),

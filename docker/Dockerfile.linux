@@ -43,7 +43,8 @@ RUN apt-get update && \
     bison \
     build-essential \
     ca-certificates \
-    cmake \
+    cmake=4.5.2-0kitware1ubuntu24.04.1 \
+    cmake-data=4.5.2-0kitware1ubuntu24.04.1 \
     containerd.io \
     curl \
     docker-buildx-plugin \
@@ -195,11 +196,11 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
 ENV PATH="/root/.cargo/bin:${PATH}"
 
 # rust extras
-RUN ~/.cargo/bin/cargo install cross --git https://github.com/cross-rs/cross && \
-    curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash && \
-    ~/.cargo/bin/cargo binstall -y just && \
-    ~/.cargo/bin/cargo binstall -y cargo-ndk && \
-    ~/.cargo/bin/cargo binstall -y cargo-xwin
+RUN ~/.cargo/bin/cargo install cross --git https://github.com/cross-rs/cross --rev 17db83221de3a263e30ffadd82f8f87ba80fd25b --locked && \
+    curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | BINSTALL_VERSION=1.31.0 bash && \
+    ~/.cargo/bin/cargo binstall -y just@1.60.0 && \
+    ~/.cargo/bin/cargo binstall -y cargo-ndk@4.1.2 && \
+    ~/.cargo/bin/cargo binstall -y cargo-xwin@0.25.0
 
 # cargo-xwin (MSVC CRT + SDK for x86,x86_64,aarch64)
 RUN ln -sf /usr/lib/llvm-23/bin/clang-cl /usr/local/bin/clang-cl && \
@@ -231,18 +232,18 @@ RUN set -eu && \
     install -m 755 /tmp/rsigncode[-_]x86[-_]64[-_]unknown[-_]linux[-_]gnu[-_]*/rsigncode /usr/local/bin/rsigncode && \
     rm -rf /tmp/rsigncode.tgz /tmp/rsigncode[-_]x86[-_]64[-_]unknown[-_]linux[-_]gnu[-_]*
 
-# b3sum
-RUN curl -fsSL "https://github.com/BLAKE3-team/BLAKE3/releases/latest/download/b3sum_linux_x64_bin" -o /usr/local/bin/b3sum && \
+# b3sum@1.8.9
+RUN curl -fsSL "https://github.com/BLAKE3-team/BLAKE3/releases/download/1.8.9/b3sum_linux_x64_bin" -o /usr/local/bin/b3sum && \
     chmod +x /usr/local/bin/b3sum
 
-# nodejs 24.x + pnpm via corepack
+# nodejs 24.24.0 + pnpm via corepack
 RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
-    apt-get install -y nodejs && \
+    apt-get install -y nodejs=24.24.0-1nodesource1 && \
     corepack enable pnpm && \
     rm -rf /var/lib/apt/lists/* && apt-get clean
 
-# deno
-RUN curl -fsSL https://deno.land/install.sh | bash -s -- -y
+# deno@2.9.10
+RUN curl -fsSL https://deno.land/install.sh | bash -s -- -y v2.9.10
 
 # libtorch@2.14.1 (cpu)
 RUN curl -fsSL https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-2.14.1%2Bcpu.zip -o libtorch.zip && \
@@ -262,7 +263,7 @@ RUN curl -fsSL 'https://pahkat.uit.no/devtools/download/pahkat-uploader?platform
     bsdtar -xf pahkat-uploader.txz -C /usr/local && \
     rm pahkat-uploader.txz
 
-# kbdgen (bhfst-spellers on Linux)
+# kbdgen (bhfst-spellers)
 RUN set -eu && \
     URL=$(curl -fsSL https://api.github.com/repos/divvun/kbdgen/releases/tags/bhfst-spellers \
           | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/kbdgen_x86-64-unknown-linux-gnu_[^"]*"' \
@@ -332,8 +333,8 @@ RUN set -eu && \
     test -x /opt/divvun/bin/vislcg3 || { echo 'cg3 archive is missing vislcg3' >&2; exit 1; } && \
     rm -rf /tmp/cg3.tgz /tmp/cg3[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*
 
-# aws-cli v2
-RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip" && \
+# aws-cli@2.44.8
+RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.44.8.zip" -o "awscliv2.zip" && \
     unzip awscliv2.zip && \
     ./aws/install && \
     rm awscliv2.zip

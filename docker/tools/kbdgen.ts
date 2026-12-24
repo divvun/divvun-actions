@@ -16,25 +16,17 @@ const RELEASE_TAG = "bhfst-spellers"
 const TARGET = "x86_64-unknown-linux-gnu"
 
 /**
- * Install kbdgen. On Linux, where only the Android keyboard builds run it, it
- * is v4, from RELEASE_TAG, as on the macOS agents. Its assets are the bare
- * binaries. The Windows keyboard builds fetch v4 themselves where they need
- * it, and otherwise run the older one in this image.
+ * Install kbdgen v4 from RELEASE_TAG, as on the macOS agents. Its assets are
+ * the bare binaries. Only the Android keyboard builds run it: the Windows ones
+ * fetch theirs (actions/keyboard/build/toolchain.ts).
  */
 export function kbdgen(): Tool {
   return {
-    name: `kbdgen (${RELEASE_TAG} on Linux)`,
+    name: `kbdgen (${RELEASE_TAG})`,
     render: (ctx) => {
-      if (ctx.platform === "windows") {
-        return [
-          `RUN Invoke-WebRequest -Uri https://x.giellalt.org/kbdgen.zip -OutFile kbdgen.zip ; \\`,
-          `    Expand-Archive kbdgen.zip -DestinationPath C:\\bin ; \\`,
-          `    Remove-Item -Force kbdgen.zip`,
-        ].join("\n")
-      }
       if (ctx.platform !== "ubuntu") {
         throw new Error(
-          `kbdgen tool: v4 has no build for "${ctx.platform}"`,
+          `kbdgen tool: only the ubuntu image installs it, not "${ctx.platform}"`,
         )
       }
       // grep instead of jq so we don't add a dependency just for this.

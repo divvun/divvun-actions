@@ -18,16 +18,18 @@ RUN setx /M PATH $($Env:PATH + ';C:\Program Files\Git\cmd;C:\Program Files\Git\b
 # Configure Git for long paths
 RUN git config --global core.longpaths true
 
-# buildkite-agent
+# buildkite-agent@4.23.0
 ENV buildkiteAgentToken="XXX"
 ENV BUILDKITE_AGENT_TOKEN="XXX"
 
 RUN Set-ExecutionPolicy Bypass -Scope Process -Force; \
+    $env:buildkiteAgentVersion = '4.23.0'; \
     iex ((New-Object System.Net.WebClient).DownloadString('https://raw.githubusercontent.com/buildkite/agent/main/install.ps1')); \
     setx /M PATH $($Env:PATH + ';C:\buildkite-agent\bin');
 
-# chocolatey
+# chocolatey@2.8.0
 RUN Set-ExecutionPolicy Bypass -Scope Process -Force; \
+    $env:chocolateyVersion = '2.8.0'; \
     [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; \
     iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
 
@@ -100,8 +102,8 @@ RUN Invoke-WebRequest -Uri https://win.rustup.rs/x86_64 -OutFile rustup-init.exe
     Start-Process -FilePath .\\rustup-init.exe -ArgumentList @('-y', '--default-toolchain', '1.99.1', '--target', 'aarch64-pc-windows-msvc', '--target', 'i686-pc-windows-msvc') -NoNewWindow -Wait; \
     Remove-Item -Force .\\rustup-init.exe
 
-# rust-nightly (rust-src)
-RUN rustup toolchain install nightly --component rust-src
+# rust-nightly-2026-12-22 (rust-src)
+RUN rustup toolchain install nightly-2026-12-22 --component rust-src
 
 # rsigncode (dev-latest @ 2026-10-07)
 RUN Write-Output 'rsigncode dev-latest refresh: 2026-10-07' ; \
@@ -127,28 +129,23 @@ RUN Write-Output 'outto dev-latest refresh: 2026-12-23' ; \
     Remove-Item -Force outto.zip ; \
     setx /M PATH $($Env:PATH + ';C:\outto\bin')
 
-# deno
-RUN irm https://deno.land/install.ps1 | iex
+# deno@2.9.10
+RUN $v = '2.9.10' ; irm https://deno.land/install.ps1 | iex
 
 # pahkat-uploader (nightly)
 RUN Invoke-WebRequest -Uri 'https://pahkat.uit.no/devtools/download/pahkat-uploader?platform=windows&channel=nightly' -OutFile pahkat-uploader.txz ; \
     Start-Process -FilePath bsdtar.exe -ArgumentList '-xf .\pahkat-uploader.txz -C C:\' -Wait ; \
     Remove-Item -Force pahkat-uploader.txz
 
-# aws-cli v2
-RUN msiexec.exe /i https://awscli.amazonaws.com/AWSCLIV2.msi /qn
+# aws-cli@2.44.8
+RUN msiexec.exe /i https://awscli.amazonaws.com/AWSCLIV2-2.44.8.msi /qn
 
-# just 1.58.0
-RUN Invoke-WebRequest -Uri https://github.com/casey/just/releases/download/1.58.0/just-1.58.0-x86_64-pc-windows-msvc.zip -OutFile just.zip ; \
+# just 1.60.0
+RUN Invoke-WebRequest -Uri https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-pc-windows-msvc.zip -OutFile just.zip ; \
     Expand-Archive just.zip -DestinationPath .\just ; \
     Move-Item -Path .\just\just.exe -Destination C:\bin\just.exe ; \
     Remove-Item -Force just.zip ; \
     Remove-Item -Recurse -Force .\just
-
-# kbdgen (bhfst-spellers on Linux)
-RUN Invoke-WebRequest -Uri https://x.giellalt.org/kbdgen.zip -OutFile kbdgen.zip ; \
-    Expand-Archive kbdgen.zip -DestinationPath C:\bin ; \
-    Remove-Item -Force kbdgen.zip
 
 # Docker CLI 28.3.2
 RUN Invoke-WebRequest -Uri "https://download.docker.com/win/static/stable/x86_64/docker-28.3.2.zip" -OutFile docker.zip ; \

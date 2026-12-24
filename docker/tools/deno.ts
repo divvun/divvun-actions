@@ -1,15 +1,17 @@
 import type { Tool } from "../lib/image.ts"
+import { versions } from "../versions.ts"
 
 /**
  * Install Deno.
  *
  * - linux (ubuntu): official install.sh
  * - alpine: uses the `deno` apk package instead — do NOT use this tool for alpine
- * - windows: install.ps1
+ * - windows: install.ps1, which takes the version from `$v`
  */
-export function deno(): Tool {
+export function deno(opts: { version?: string } = {}): Tool {
+  const version = opts.version ?? versions.deno
   return {
-    name: "deno",
+    name: `deno@${version}`,
     render: (ctx) => {
       if (ctx.platform === "alpine") {
         throw new Error(
@@ -17,9 +19,9 @@ export function deno(): Tool {
         )
       }
       if (ctx.platform === "windows") {
-        return `RUN irm https://deno.land/install.ps1 | iex`
+        return `RUN $v = '${version}' ; irm https://deno.land/install.ps1 | iex`
       }
-      return `RUN curl -fsSL https://deno.land/install.sh | bash -s -- -y`
+      return `RUN curl -fsSL https://deno.land/install.sh | bash -s -- -y v${version}`
     },
   }
 }

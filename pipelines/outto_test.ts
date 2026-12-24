@@ -8,6 +8,7 @@ Deno.env.delete("BUILDKITE_PLUGINS")
 
 const builder = await import("~/builder.ts")
 const { createCiPipeline } = await import("~/cli.ts")
+const { versions } = await import("~/docker/versions.ts")
 
 const TARGETS = [
   "x86_64-pc-windows-msvc",
@@ -63,6 +64,17 @@ Deno.test("outto is built, tested and signed for Windows and both kinds of Mac",
       "cargo +nightly test --target x86_64-apple-darwin",
     ),
   )
+})
+
+Deno.test("outto is built and tested on Windows with the image's nightly", async () => {
+  const all = await steps()
+  const nightly = versions.rustNightly
+  for (const key of ["build", "test"]) {
+    const { script } = all.get(`${key}-x86_64-pc-windows-msvc`)!
+    ok(script.startsWith(`rustup toolchain install ${nightly} `))
+    ok(script.includes(`cargo +${nightly} ${key} `))
+    ok(!script.includes("+nightly "))
+  }
 })
 
 Deno.test("a universal installer is tried before anything is published", async () => {

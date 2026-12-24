@@ -2,6 +2,7 @@ import * as path from "@std/path"
 import * as toml from "@std/toml"
 import * as builder from "~/builder.ts"
 import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
+import { versions } from "~/docker/versions.ts"
 import * as targetModule from "~/target.ts"
 import { assetFileName, assetStem } from "~/util/asset_name.ts"
 import { GitHub } from "~/util/github.ts"
@@ -162,19 +163,24 @@ export async function pipelineOutto(): Promise<BuildkitePipeline> {
     const groupSteps: CommandStep[] = []
 
     // outto requires nightly + -Zbuild-std=std because [profile.release]
-    // sets panic = "immediate-abort".
+    // sets panic = "immediate-abort". The Windows image has only the nightly
+    // that docker/versions.ts pins, and the macOS agents one they call nightly.
+    const nightly = isWindows ? versions.rustNightly : "nightly"
     const buildCmd =
-      `cargo +nightly build --release --workspace -Zbuild-std=std --target ${target}`
+      `cargo +${nightly} build --release --workspace -Zbuild-std=std --target ${target}`
 
     const uploadCmds = binariesFor(target).map((name) =>
       `buildkite-agent artifact upload ${binaryPath(target, name)}`
     )
 
     if (isWindows) {
+      // Images from before 24 December 2026 have another nightly.
+      const installCmd =
+        `rustup toolchain install ${nightly} --component rust-src --no-self-update`
       groupSteps.push(command({
         key: buildKey,
         label: "Build",
-        command: [buildCmd, ...uploadCmds],
+        command: [installCmd, buildCmd, ...uploadCmds],
         agents: { queue: queue(target) },
         env,
       }))
@@ -185,8 +191,9 @@ export async function pipelineOutto(): Promise<BuildkitePipeline> {
         key: `test-${target}`,
         label: "Test",
         command: [
-          `cargo +nightly test -p outto-core`,
-          `cargo +nightly test -p outto-windows`,
+          installCmd,
+          `cargo +${nightly} test -p outto-core`,
+          `cargo +${nightly} test -p outto-windows`,
         ],
         agents: { queue: queue(target) },
         depends_on: buildKey,

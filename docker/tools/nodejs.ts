@@ -14,8 +14,10 @@ export function nodejs(
     name: `nodejs ${version}${enablePnpm ? " + pnpm via corepack" : ""}`,
     render: () => {
       const lines = [
-        `curl -fsSL https://deb.nodesource.com/setup_${version} | bash -`,
-        `apt-get install -y nodejs`,
+        `curl -fsSL https://deb.nodesource.com/setup_${
+          version.split(".")[0]
+        }.x | bash -`,
+        `apt-get install -y nodejs=${version}-1nodesource1`,
       ]
       if (enablePnpm) lines.push(`corepack enable pnpm`)
       lines.push(`rm -rf /var/lib/apt/lists/* && apt-get clean`)

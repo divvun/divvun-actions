@@ -1,12 +1,15 @@
 import type { Tool } from "../lib/image.ts"
+import { versions } from "../versions.ts"
 
 /** Install the Chocolatey package manager. */
-export function chocolatey(): Tool {
+export function chocolatey(opts: { version?: string } = {}): Tool {
+  const version = opts.version ?? versions.chocolatey
   return {
-    name: "chocolatey",
+    name: `chocolatey@${version}`,
     render: () =>
       [
         `RUN Set-ExecutionPolicy Bypass -Scope Process -Force; \\`,
+        `    $env:chocolateyVersion = '${version}'; \\`,
         `    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; \\`,
         `    iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))`,
       ].join("\n"),
