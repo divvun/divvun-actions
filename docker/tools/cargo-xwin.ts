@@ -13,8 +13,8 @@ export const XWIN_ARCH = "x86,x86_64,aarch64"
  * binaries build without a Windows agent. Expects `rust()` to have installed
  * cargo-xwin and the Windows targets.
  *
- * - The LLVM packages only ship versioned clang-cl / lld-link / llvm-lib /
- *   llvm-rc; cargo-xwin looks for the unversioned names.
+ * - The LLVM packages only ship versioned clang-cl / lld-link / llvm-ar /
+ *   llvm-lib / llvm-rc; cargo-xwin looks for the unversioned names.
  * - cargo-xwin-clang.sh becomes `clang`, for ring's aarch64 build (see the
  *   script).
  * - The CRT and SDK are cached into root's ~/.cache/cargo-xwin, where the
@@ -28,6 +28,7 @@ export function cargoXwin(opts: { llvm: number }): Tool {
       [
         `RUN ln -sf ${bin}/clang-cl /usr/local/bin/clang-cl && \\`,
         `    ln -sf ${bin}/lld-link /usr/local/bin/lld-link && \\`,
+        `    ln -sf ${bin}/llvm-ar /usr/local/bin/llvm-ar && \\`,
         `    ln -sf ${bin}/llvm-lib /usr/local/bin/llvm-lib && \\`,
         `    ln -sf ${bin}/llvm-rc /usr/local/bin/llvm-rc`,
         `COPY cargo-xwin-clang.sh /usr/local/bin/clang`,

@@ -204,6 +204,7 @@ RUN ~/.cargo/bin/cargo install cross --git https://github.com/cross-rs/cross && 
 # cargo-xwin (MSVC CRT + SDK for x86,x86_64,aarch64)
 RUN ln -sf /usr/lib/llvm-23/bin/clang-cl /usr/local/bin/clang-cl && \
     ln -sf /usr/lib/llvm-23/bin/lld-link /usr/local/bin/lld-link && \
+    ln -sf /usr/lib/llvm-23/bin/llvm-ar /usr/local/bin/llvm-ar && \
     ln -sf /usr/lib/llvm-23/bin/llvm-lib /usr/local/bin/llvm-lib && \
     ln -sf /usr/lib/llvm-23/bin/llvm-rc /usr/local/bin/llvm-rc
 COPY cargo-xwin-clang.sh /usr/local/bin/clang

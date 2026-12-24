@@ -84,6 +84,8 @@ export function pipelineKbdgen() {
           label: "Build",
           command: [
             "rustup target add wasm32-unknown-unknown",
+            // Images from before 24 December 2026 have it only by its versioned name.
+            "command -v llvm-ar || ln -s /usr/lib/llvm-*/bin/llvm-ar /usr/local/bin/llvm-ar",
             `cargo xwin build --bin kbdgen --release --target ${arch}`,
             upload,
           ],
