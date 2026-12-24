@@ -178,13 +178,14 @@ Deno.test("proofing DAG: grammar, spelling, disabled, main, PR and release tags"
           step.command === "divvun-actions run lang-proofing-deploy"
         )
         strictEqual(deploy.length, enabled ? 1 : 0)
-        // The GitHub release makes its Linux tarball from the .drbs, so the
-        // step that makes the .pkt.box, which is Pahkat-3's, cannot hold it
-        // up.
+        // The GitHub release holds the installers and the box Pahkat gets.
         for (const step of deploy) {
           const needs = step.depends_on as string[]
-          ok(!needs.includes("proofing-bundle-box"), `${source} ${tag}`)
-          ok(needs.includes(producer), `${source} ${tag}`)
+          deepStrictEqual(
+            needs.toSorted(),
+            proofing.map((step) => step.key!).toSorted(),
+            `${source} ${tag}`,
+          )
           for (const need of needs) {
             ok(steps.some((producer) => producer.key === need), need)
           }

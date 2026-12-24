@@ -89,7 +89,7 @@ supply test words.
   bytes (`util/pkt_box.ts`).
 
 `proofing-pahkat-publish` publishes the three to Pahkat, and
-`lang-proofing-deploy` makes a GitHub release of the installers and a tarball.
+`lang-proofing-deploy` makes a GitHub release of the same three files.
 
 ## What fails what
 
@@ -99,7 +99,7 @@ A step that fails fails the build; none is `soft_fail`. What it holds back:
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------ |
 | `proofing-tools`: an agent's hfst, cg3 or divvun-runtime is too old                           | every step that makes a `.drb`                                  | the speller release                              |
 | `grammar-build` or `proofing-build`, the check included                                       | the proofing package, and for grammar the teaksta bundle        | the speller release                              |
-| One installer or the box                                                                      | the Pahkat release; an installer also the GitHub one            | the other two, and the speller release           |
+| One installer or the box                                                                      | the Pahkat release and the GitHub one                           | the other two, and the speller release           |
 | `proofing-pahkat-publish`: the server does not answer, or the release cannot name its licence | nothing                                                         | the GitHub releases. Run the step again for them |
 | No licence: no LICENSE, or the template's with `__FIXME__` in it (`actions/lang/licence.ts`)  | every release of the repository. Each deploy step fails with it | building and testing                             |
 

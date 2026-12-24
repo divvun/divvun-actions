@@ -1,14 +1,22 @@
 import * as fs from "@std/fs"
+import * as path from "@std/path"
 import * as semver from "@std/semver"
 import * as toml from "@std/toml"
 import * as builder from "~/builder.ts"
 import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
 import * as target from "~/target.ts"
+import {
+  analyserBoxName,
+  analyserDevTag,
+  analyserPath,
+} from "~/util/analyser_package.ts"
 import { globOneDir, globOneFile } from "~/util/glob.ts"
 import { ghWithRetry, GitHub } from "~/util/github.ts"
 import { createSignedChecksums, release } from "~/util/hash.ts"
 import logger from "~/util/log.ts"
+import { extractPktBox } from "~/util/pkt_box.ts"
 import { versionAsDev } from "~/util/shared.ts"
+import { makeTempDir } from "~/util/temp.ts"
 
 function command(input: CommandStep): CommandStep {
   return {
@@ -31,6 +39,8 @@ export type DictManifest = {
     }
   }
 }
+
+const GENERATOR = "generator-gt-norm.hfstol"
 
 const DICT_RELEASE_TAG = /^dict-(.*?)\/v\d+\.\d+\.\d+(-\S+)?$/
 
@@ -96,43 +106,54 @@ async function run(cmd: string, args: string[]) {
   }
 }
 
-export async function runDictBuild() {
-  const manifest = await readManifest()
-  const pkg = manifest.package.dict
-  const sourceLang = pkg.source_lang
+/**
+ * Get the source language's generator out of its analysers' package, for the
+ * build step: that runs on macOS, whose agents have no `box`.
+ */
+export async function runDictGenerator() {
+  const lang = (await readManifest()).package.dict.source_lang
+  const repo = `giellalt/lang-${lang}`
+  const tag = analyserDevTag(lang)
+  const pattern = analyserBoxName(lang, "*")
 
-  const fstRepo = `giellalt/lang-${sourceLang}`
-  const fstReleaseTag = `speller-${sourceLang}/dev-latest`
-  const fstAssetPattern = `fst-${sourceLang}_*_noarch-all.pkt.tar.zst`
-
-  logger.info(`Downloading FST from ${fstRepo}@${fstReleaseTag}`)
+  using dir = await makeTempDir({ prefix: "dict-generator-" })
+  logger.info(`Downloading ${pattern} from ${repo}@${tag}`)
   const download = await ghWithRetry([
     "release",
     "download",
-    fstReleaseTag,
+    tag,
     "--repo",
-    fstRepo,
+    repo,
     "--pattern",
-    fstAssetPattern,
-    "--clobber",
+    pattern,
+    "--dir",
+    dir.path,
   ])
   if (download.code !== 0) {
     throw new Error(
-      `gh release download ${fstReleaseTag} --repo ${fstRepo} failed: ${download.stderr}`,
+      `gh release download ${tag} --repo ${repo} failed: ${download.stderr}`,
     )
   }
-
-  const fstArchive = await globOneFile(fstAssetPattern)
-  if (!fstArchive) {
-    throw new Error(`No FST archive matched ${fstAssetPattern} after download`)
+  const box = await globOneFile(pattern, { root: dir.path })
+  if (!box) {
+    throw new Error(`No analysers matched ${pattern} after download`)
   }
+  await extractPktBox(box, dir.path)
 
-  await Deno.mkdir("fst-extract", { recursive: true })
-  await run("tar", ["--zstd", "-xf", fstArchive, "-C", "fst-extract"])
+  const generator = path.join(dir.path, analyserPath(lang, GENERATOR))
+  if (!(await fs.exists(generator))) {
+    throw new Error(`${GENERATOR} not found in ${path.basename(box)}`)
+  }
+  await Deno.copyFile(generator, GENERATOR)
+  await builder.uploadArtifacts(GENERATOR)
+}
 
-  const generatorPath = "fst-extract/generator-gt-norm.hfstol"
-  if (!(await fs.exists(generatorPath))) {
-    throw new Error(`${generatorPath} not found in FST bundle`)
+export async function runDictBuild() {
+  const pkg = (await readManifest()).package.dict
+
+  await builder.downloadArtifacts(GENERATOR, ".")
+  if (!(await fs.exists(GENERATOR))) {
+    throw new Error(`${GENERATOR} not found among the build's artifacts`)
   }
 
   await Deno.mkdir("build", { recursive: true })
@@ -143,7 +164,7 @@ export async function runDictBuild() {
     "--source",
     ".",
     "--generator",
-    generatorPath,
+    GENERATOR,
     "--out",
     "build",
   ])
@@ -261,9 +282,16 @@ export function pipelineDict(): BuildkitePipeline {
 
   const buildSteps: CommandStep[] = [
     command({
+      key: "dict-generator",
+      label: "Fetch Generator",
+      command: "divvun-actions run dict-generator",
+      agents: { queue: "linux" },
+    }),
+    command({
       key: "dict-build",
       label: "Build Dictionary",
       command: "divvun-actions run dict-build",
+      depends_on: "dict-generator",
       agents: { queue: "macos" },
     }),
   ]

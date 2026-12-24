@@ -145,6 +145,7 @@ import {
   pipelineDict,
   runDictBuild,
   runDictDeploy,
+  runDictGenerator,
 } from "./pipelines/dict/mod.ts"
 import { pipelineDocsData } from "./pipelines/docsdata/mod.ts"
 import { runDocsDataPublish } from "./actions/docsdata/publish.ts"
@@ -355,6 +356,7 @@ const languageActions: ActionParser[] = [
 ]
 
 const dictionaryActions: ActionParser[] = [
+  action("dict-generator", runDictGenerator),
   action("dict-build", runDictBuild),
   action("dict-deploy", runDictDeploy),
 ]

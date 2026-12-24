@@ -10,6 +10,14 @@ import * as path from "@std/path"
 import * as builder from "~/builder.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
+/** Unpack `archive` into `dir`, which must exist. */
+export async function extractPktBox(
+  archive: string,
+  dir: string,
+): Promise<void> {
+  await builder.exec("box", ["extract", "--quiet", "-o", dir, archive])
+}
+
 /** The top-level directories of a prefix a package may put files in. */
 const PREFIX_DIRS = ["bin", "lib", "share"]
 

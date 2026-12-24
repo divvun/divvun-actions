@@ -1,14 +1,16 @@
 import * as fs from "@std/fs"
+import * as path from "@std/path"
 import * as builder from "~/builder.ts"
+import { analyserPackageName, analyserPath } from "~/util/analyser_package.ts"
 import { uploadCompressedArtifacts } from "~/util/compressed_artifact.ts"
 import { globFiles } from "~/util/glob.ts"
 import logger from "~/util/log.ts"
-import { Tar } from "~/util/shared.ts"
+import { createPktBox } from "~/util/pkt_box.ts"
 import { Autotools } from "./build-speller.ts"
 import { setupLangDependencies } from "./common.ts"
 
-/** The analyser and generator .hfstol files, as one flat archive. */
-export const ANALYSER_FST_BUNDLE = "analyser-fst-bundle.pkt.tar.zst"
+/** The box of analyser and generator .hfstol files, as the build leaves it. */
+export const ANALYSER_BOX = "analyser-fsts.pkt.box"
 /** The divvun-runtime analysis pipeline built from `tools/analysers/`. */
 export const ANALYSER_DRB = "build/tools/analysers/bundle.drb"
 
@@ -34,7 +36,9 @@ const FLAGS = [
   "--enable-analyser-tool",
 ]
 
-export default async function langAnalyserBuild(): Promise<void> {
+export default async function langAnalyserBuild(
+  { lang, version }: { lang: string; version: string },
+): Promise<void> {
   logger.info("Building analysers, generators and the analyser bundle")
 
   await setupLangDependencies()
@@ -52,7 +56,14 @@ export default async function langAnalyserBuild(): Promise<void> {
   }
 
   logger.info(`Analyser FSTs: ${fsts.join(", ")}`)
-  await Tar.createFlatPkt(fsts, ANALYSER_FST_BUNDLE)
-  await builder.uploadArtifacts(ANALYSER_FST_BUNDLE)
+  await createPktBox(ANALYSER_BOX, {
+    pkg: analyserPackageName(lang),
+    version,
+    files: fsts.map((file) => ({
+      path: file,
+      at: analyserPath(lang, path.basename(file)),
+    })),
+  })
+  await builder.uploadArtifacts(ANALYSER_BOX)
   await uploadCompressedArtifacts(ANALYSER_DRB)
 }

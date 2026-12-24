@@ -39,6 +39,7 @@ const GENERATED = [
   ["cg3-rs-npm-publish"],
   ["cg3-rs-pypi-publish"],
   ["cg3-rs-swift-publish"],
+  ["dict-generator"],
   ["dict-build"],
   ["dict-deploy"],
   ["divvun-actions-build-image", "alpine", "push"],

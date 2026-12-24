@@ -3,10 +3,16 @@ import * as path from "@std/path"
 import * as builder from "~/builder.ts"
 import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
 import * as targetModule from "~/target.ts"
+import {
+  analyserBoxName,
+  analyserDevTag,
+  analyserPath,
+} from "~/util/analyser_package.ts"
 import { ghWithRetry } from "~/util/github.ts"
-import { globOneFile } from "~/util/glob.ts"
 import { bumpKustomizeImageTag } from "~/util/k8s-config.ts"
 import logger from "~/util/log.ts"
+import { extractPktBox } from "~/util/pkt_box.ts"
+import { makeTempDir } from "~/util/temp.ts"
 
 const IMAGE = "ghcr.io/divvun/teaksta"
 const KUSTOMIZATION_PATH = "kustomize/teaksta/kustomization.yaml"
@@ -18,15 +24,14 @@ const KUSTOMIZATION_PATH = "kustomize/teaksta/kustomization.yaml"
  * - the divvun-runtime bundle exposing the `tokenize`/`analyze`/`sentences`
  *   pipelines, from the `teaksta-bundle` build (see
  *   actions/lang/build-teaksta-bundle.ts);
- * - the normative generator, which ships inside the speller build's `fst-sme`
- *   package as `generator-gt-norm.hfstol` — the same asset pipelines/dict
- *   reads for its own generator.
+ * - the normative generator, out of its analysers' package, which
+ *   pipelines/dict reads for its own generator.
  */
 const LANG_SME_REPO = "giellalt/lang-sme"
 const BUNDLE_RELEASE_TAG = "teaksta-sme/dev-latest"
 const BUNDLE_ASSET_PATTERN = "teaksta-sme_*_noarch-all.drb"
-const GENERATOR_RELEASE_TAG = "speller-sme/dev-latest"
-const GENERATOR_ASSET_PATTERN = "fst-sme_*_noarch-all.pkt.tar.zst"
+const GENERATOR_RELEASE_TAG = analyserDevTag("sme")
+const GENERATOR_ASSET_PATTERN = analyserBoxName("sme", "*")
 const GENERATOR_FILE = "generator-gt-norm.hfstol"
 
 function command(input: CommandStep): CommandStep {
@@ -150,13 +155,6 @@ async function shortHash(input: string): Promise<string> {
 type ReleaseAsset = {
   name: string
   url: string
-  /**
-   * What the pattern's `*` matched — the version segment of the filename, e.g.
-   * `4.5.2-dev.20260911T084217Z+build.1664`. This is the identity of the model
-   * the release is currently serving: the rolling tag has no version in it,
-   * the asset name does.
-   */
-  version: string
 }
 
 /**
@@ -165,8 +163,7 @@ type ReleaseAsset = {
  * Both releases are rolling (`dev-latest`), so the tag alone identifies
  * nothing — but the asset *filename* carries the dev version
  * (`teaksta-sme_1.2.3-dev.20260101T000000Z+build.42_noarch-all.drb`), which
- * makes the download URL a content-identifying cache key and the captured
- * version segment the exact thing the image build has to be told.
+ * makes the download URL a content-identifying cache key.
  */
 async function releaseAsset(
   repo: string,
@@ -180,7 +177,7 @@ async function releaseAsset(
     )
   }
   const matcher = new RegExp(
-    `^${escapeRegExp(prefix)}(.+)${escapeRegExp(suffix)}$`,
+    `^${escapeRegExp(prefix)}.+${escapeRegExp(suffix)}$`,
   )
 
   const result = await ghWithRetry([
@@ -201,10 +198,7 @@ async function releaseAsset(
   const { assets } = JSON.parse(new TextDecoder().decode(result.stdout)) as {
     assets: { name: string; url: string }[]
   }
-  const matches = assets.flatMap((asset) => {
-    const m = matcher.exec(asset.name)
-    return m ? [{ ...asset, version: m[1] }] : []
-  })
+  const matches = assets.filter((asset) => matcher.test(asset.name))
   if (matches.length === 0) {
     throw new Error(
       `No asset matching ${pattern} on ${repo}@${tag} (saw: ${
@@ -301,53 +295,50 @@ async function pruneModelCache(keep: string[]) {
   }
 }
 
-export async function runTeakstaModels() {
-  const bundlePath = await cachedReleaseAsset({
+/** The two models of lang-sme's current dev releases, on this agent. */
+async function teakstaModels(): Promise<{ bundle: string; generator: string }> {
+  const bundle = await cachedReleaseAsset({
     repo: LANG_SME_REPO,
     tag: BUNDLE_RELEASE_TAG,
     pattern: BUNDLE_ASSET_PATTERN,
     label: "teaksta bundle",
   })
 
-  const fstArchive = await cachedReleaseAsset({
+  const analysers = await cachedReleaseAsset({
     repo: LANG_SME_REPO,
     tag: GENERATOR_RELEASE_TAG,
     pattern: GENERATOR_ASSET_PATTERN,
-    label: "sme FST package",
+    label: "sme analysers",
   })
 
   // Extract beside the archive, inside the same URL-keyed cache directory, so
   // the extraction is cached with the download it came from.
-  const extractDir = path.join(path.dirname(fstArchive), "fst-extract")
-  const generatorPath = path.join(extractDir, GENERATOR_FILE)
-  if (!(await fs.exists(generatorPath))) {
+  const extractDir = path.join(path.dirname(analysers), "extracted")
+  const generator = path.join(extractDir, analyserPath("sme", GENERATOR_FILE))
+  if (!(await fs.exists(generator))) {
     await fs.ensureDir(extractDir)
-    await builder.exec("tar", ["--zstd", "-xf", fstArchive, "-C", extractDir])
+    await extractPktBox(analysers, extractDir)
   }
-  if (!(await fs.exists(generatorPath))) {
-    const found = await globOneFile(`**/${GENERATOR_FILE}`, {
-      root: extractDir,
-    })
-    if (!found) {
-      throw new Error(`${GENERATOR_FILE} not found in ${fstArchive}`)
-    }
-    throw new Error(
-      `${GENERATOR_FILE} was not at the expected ${generatorPath} (found ${found})`,
-    )
+  if (!(await fs.exists(generator))) {
+    throw new Error(`${GENERATOR_FILE} not found in ${analysers}`)
   }
 
   await pruneModelCache([
-    path.dirname(bundlePath),
-    path.dirname(fstArchive),
+    path.dirname(bundle),
+    path.dirname(analysers),
   ])
+  return { bundle, generator }
+}
 
-  logger.info(`TEAKSTA_BUNDLE=${bundlePath}`)
-  logger.info(`TEAKSTA_GENERATOR=${generatorPath}`)
+export async function runTeakstaModels() {
+  const { bundle, generator } = await teakstaModels()
+  logger.info(`TEAKSTA_BUNDLE=${bundle}`)
+  logger.info(`TEAKSTA_GENERATOR=${generator}`)
 
   await builder.exec("cargo", ["test", "--workspace"], {
     env: {
-      TEAKSTA_BUNDLE: bundlePath,
-      TEAKSTA_GENERATOR: generatorPath,
+      TEAKSTA_BUNDLE: bundle,
+      TEAKSTA_GENERATOR: generator,
     },
   })
 }
@@ -355,52 +346,19 @@ export async function runTeakstaModels() {
 export async function runTeakstaDeploy() {
   const tag = `sha-${builder.env.commit}`
 
-  // The image carries its models, and the Dockerfile refuses to build without
-  // being told which: the version arguments have no defaults, so a bare
-  // `docker build` exits with guidance rather than producing a model-less
-  // image. Resolve the same two assets the `models` step tests against, so the
-  // image that ships is built from the models that were exercised.
-  const bundle = await releaseAsset(
-    LANG_SME_REPO,
-    BUNDLE_RELEASE_TAG,
-    BUNDLE_ASSET_PATTERN,
-  ).catch((e) => {
-    // The one failure worth naming: the image cannot be built at all until
-    // giellalt/lang-sme has published its first teaksta bundle.
-    throw new Error(
-      `Cannot resolve the teaksta bundle, so the image cannot be built — it ` +
-        `carries its models. Waiting on the first ${BUNDLE_RELEASE_TAG} ` +
-        `release from ${LANG_SME_REPO}. ${e}`,
-    )
-  })
-  const fst = await releaseAsset(
-    LANG_SME_REPO,
-    GENERATOR_RELEASE_TAG,
-    GENERATOR_ASSET_PATTERN,
-  )
+  // The image carries its models. The Dockerfile takes them from a build
+  // context named `models`, so the image gets the files the `models` step tests
+  // against, and nothing in it has to unpack a .pkt.box.
+  const { bundle, generator } = await teakstaModels()
+  using models = await makeTempDir({ prefix: "teaksta-models-" })
+  await Deno.copyFile(bundle, path.join(models.path, "bundle.drb"))
+  await Deno.copyFile(generator, path.join(models.path, GENERATOR_FILE))
+  logger.info(`Building against ${path.basename(bundle)} and ${generator}`)
 
-  logger.info(`Building against bundle ${bundle.version} (${bundle.name})`)
-  logger.info(`Building against FST ${fst.version} (${fst.name})`)
-
-  // The root Dockerfile builds the whole workspace, wasm bundle included, and
-  // fetches the two models by exact asset version.
   await builder.exec("docker", [
     "build",
-    "--build-arg",
-    `TEAKSTA_BUNDLE_VERSION=${bundle.version}`,
-    "--build-arg",
-    `TEAKSTA_FST_VERSION=${fst.version}`,
-    // The Dockerfile otherwise derives each release tag from its version
-    // (`teaksta-sme/v<version without build metadata>`), which is right for a
-    // real release and wrong for these two: both assets currently hang off a
-    // rolling `dev-latest` tag, whose name carries no version at all. Naming
-    // the tags explicitly is needed only for as long as that stays true — once
-    // this pipeline builds against cut `teaksta-sme/vX.Y.Z` and
-    // `speller-sme/vX.Y.Z` releases, both _TAG arguments can go.
-    "--build-arg",
-    `TEAKSTA_BUNDLE_TAG=${BUNDLE_RELEASE_TAG}`,
-    "--build-arg",
-    `TEAKSTA_FST_TAG=${GENERATOR_RELEASE_TAG}`,
+    "--build-context",
+    `models=${models.path}`,
     "-t",
     `${IMAGE}:latest`,
     "-t",

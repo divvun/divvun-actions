@@ -1,11 +1,16 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict"
 import * as path from "@std/path"
+import {
+  analyserBoxName,
+  analyserPackageName,
+  analyserPath,
+} from "~/util/analyser_package.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
 Deno.env.set("BUILDKITE", "true")
 Deno.env.set("BUILDKITE_REPO", "git@github.com:giellalt/lang-crk.git")
 Deno.env.delete("BUILDKITE_PLUGINS")
-const { createPktBox } = await import("./pkt_box.ts")
+const { createPktBox, extractPktBox } = await import("./pkt_box.ts")
 
 /** Whether there is a box, and one new enough to have `create --attr`. */
 function boxInstalled(): boolean {
@@ -76,5 +81,32 @@ Deno.test({
     for (const [at, bytes] of files) {
       strictEqual(offsetOf(box, bytes) % 16, 0, at)
     }
+  },
+})
+
+Deno.test({
+  name: "an analyser box unpacks to where Giella installs analysers",
+  ignore: !boxInstalled(),
+  fn: async () => {
+    using dir = await makeTempDir({ prefix: "pkt-box-test-" })
+    const file = path.join(dir.path, "generator-gt-norm.hfstol")
+    await Deno.writeTextFile(file, "generator")
+    const archive = path.join(dir.path, analyserBoxName("sme", "1.0.0"))
+    const at = analyserPath("sme", "generator-gt-norm.hfstol")
+    await createPktBox(archive, {
+      pkg: analyserPackageName("sme"),
+      version: "1.0.0",
+      files: [{ path: file, at }],
+    })
+
+    const out = path.join(dir.path, "out")
+    await Deno.mkdir(out)
+    await extractPktBox(archive, out)
+    strictEqual(
+      await Deno.readTextFile(
+        path.join(out, "share/giella/sme/generator-gt-norm.hfstol"),
+      ),
+      "generator",
+    )
   },
 })

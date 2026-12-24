@@ -16,8 +16,8 @@ import {
 } from "~/actions/proofing/source.ts"
 import { requireProofingTools } from "~/actions/proofing/tools.ts"
 import langAnalyserBuild, {
+  ANALYSER_BOX,
   ANALYSER_DRB,
-  ANALYSER_FST_BUNDLE,
 } from "~/actions/lang/build-analyser.ts"
 import langGrammarBuild from "~/actions/lang/build-grammar.ts"
 import { runLangDocsPublish } from "~/actions/lang/docs-publish.ts"
@@ -39,6 +39,11 @@ import langSpellerTest from "~/actions/lang/test-speller.ts"
 import * as builder from "~/builder.ts"
 import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
 import * as target from "~/target.ts"
+import {
+  analyserBoxName,
+  analyserDevTag,
+  analyserPackageName,
+} from "~/util/analyser_package.ts"
 import { downloadCompressedArtifacts } from "~/util/compressed_artifact.ts"
 import { ExpectedError } from "~/util/error.ts"
 import { globFiles, globOneFile } from "~/util/glob.ts"
@@ -48,9 +53,8 @@ import {
   PAHKAT_ARTIFACT_SUFFIX,
   pahkatArtifactName,
 } from "~/util/pahkat_artifacts.ts"
-import { Tar, versionAsDev } from "~/util/shared.ts"
+import { versionAsDev } from "~/util/shared.ts"
 import { globSignedInstaller } from "~/util/signed_installer.ts"
-import { makeTempDir } from "~/util/temp.ts"
 import spellerBundle from "../../actions/speller/bundle.ts"
 import spellerDeploy from "../../actions/speller/deploy.ts"
 import {
@@ -239,7 +243,7 @@ export async function runLangTtsTextprocBuild() {
 }
 
 export async function runLangAnalyserBuild() {
-  await langAnalyserBuild()
+  await langAnalyserBuild(await analyserPackage())
 }
 
 export async function runLangTeakstaBundleBuild() {
@@ -754,8 +758,8 @@ export async function runLangProofingDeploy() {
 
   const manifest = await readSpellerManifest()
 
-  // The bundle steps leave the installers as Pahkat artifacts.
-  for (const kind of ["app.zip", "exe"]) {
+  // The bundle steps leave the installers and the box as Pahkat artifacts.
+  for (const kind of ["app.zip", "exe", "pkt.box"]) {
     await builder.downloadArtifacts(
       `pahkat/${packageName}/*.${kind}${PAHKAT_ARTIFACT_SUFFIX}`,
       ".",
@@ -769,38 +773,22 @@ export async function runLangProofingDeploy() {
     await Deno.rename(artifact, pahkatArtifactName(artifact))
   }
 
-  // The Linux asset is the flat tarball of the .drbs it has always been,
-  // made here rather than in the step that makes the .pkt.box, which is for
-  // Pahkat-3 alone.
-  using stage = await makeTempDir({ prefix: "proofing-linux-" })
-  const staged = []
-  for (const drb of await downloadProofingDrbs()) {
-    const file = path.join(stage.path, `${drb.name}.drb`)
-    await Deno.copyFile(drb.path, file)
-    staged.push(file)
-  }
   const version = proofingVersion(
     proofingPackage(await readProofingSource(), manifest).version,
-  )
-  await Tar.createFlatPkt(
-    staged,
-    path.resolve(`${packageName}_${version}_noarch-linux.pkt.tar.zst`),
   )
 
   const macosFile = await globOneFile(`${packageName}_*_noarch-macos.app.zip`)
   const windowsFile = await globSignedInstaller(
     `${packageName}_*_noarch-windows*.exe`,
   )
-  const linuxFile = await globOneFile(
-    `${packageName}_*_noarch-linux.pkt.tar.zst`,
-  )
+  const boxFile = await globOneFile(`${packageName}_*_noarch.pkt.box`)
 
   logger.info("Deploying proofing packages:")
   logger.info(`- macOS: ${macosFile}`)
   logger.info(`- Windows: ${windowsFile}`)
-  logger.info(`- Linux: ${linuxFile}`)
+  logger.info(`- Linux, iOS and Android: ${boxFile}`)
 
-  if (!macosFile || !windowsFile || !linuxFile) {
+  if (!macosFile || !windowsFile || !boxFile) {
     throw new Error("Missing required proofing artifacts for deployment")
   }
 
@@ -808,7 +796,7 @@ export async function runLangProofingDeploy() {
     throw new Error("No repository information available")
   }
 
-  const artifacts = [macosFile, windowsFile, linuxFile].map((file) =>
+  const artifacts = [macosFile, windowsFile, boxFile].map((file) =>
     path.basename(file)
   )
 
@@ -1092,6 +1080,54 @@ export async function runLangTeakstaBundleDeploy() {
 }
 
 /**
+ * The analysers' package of this build: the tag's version on an analyser
+ * release tag, and otherwise a dev version of the manifest's. The build puts
+ * the version in the box and the deploy names the release after it.
+ */
+async function analyserPackage(): Promise<{ lang: string; version: string }> {
+  const lang = builder.env.repoName?.match(/lang-(.+)/)?.[1]
+  if (!lang) {
+    throw new Error(
+      `Could not extract language code from repo: ${builder.env.repoName}`,
+    )
+  }
+
+  const tag = builder.env.tag ?? ""
+  if (ANALYSER_RELEASE_TAG.test(tag)) {
+    const tagVersion = extractVersionFromTag(tag)
+    if (!tagVersion) {
+      throw new Error(`Could not extract version from tag: ${tag}`)
+    }
+    return {
+      lang,
+      version: builder.env.buildNumber
+        ? `${tagVersion}+build.${builder.env.buildNumber}`
+        : tagVersion,
+    }
+  }
+
+  const manifest = toml.parse(
+    await Deno.readTextFile("./manifest.toml"),
+  ) as { package: Record<string, { version?: string } | undefined> }
+  const baseVersion = manifest.package.analyser?.version ??
+    manifest.package.speller?.version
+  if (!baseVersion) {
+    throw new Error(
+      "manifest.toml has neither package.analyser.version nor " +
+        "package.speller.version",
+    )
+  }
+  return {
+    lang,
+    version: versionAsDev(
+      baseVersion,
+      builder.env.buildTimestamp,
+      builder.env.buildNumber,
+    ),
+  }
+}
+
+/**
  * The analysers, generators and analyser `bundle.drb` as their own release,
  * `analyser-<lang>/vX.Y.Z` or `analyser-<lang>/dev-latest` from main.
  */
@@ -1108,59 +1144,26 @@ export async function runLangAnalyserDeploy() {
     throw new Error("No repository information available")
   }
 
-  const langMatch = builder.env.repoName?.match(/lang-(.+)/)
-  if (!langMatch) {
-    throw new Error(
-      `Could not extract language code from repo: ${builder.env.repoName}`,
-    )
-  }
-  const packageName = `analyser-${langMatch[1]}`
+  const { lang, version } = await analyserPackage()
+  const packageName = analyserPackageName(lang)
+  const prerelease = !isAnalyserReleaseTag ||
+    isPrerelease(extractVersionFromTag(tag!)!)
 
-  let version: string
-  let prerelease = true
-  if (isAnalyserReleaseTag) {
-    const tagVersion = extractVersionFromTag(tag!)
-    if (!tagVersion) {
-      throw new Error(`Could not extract version from tag: ${tag}`)
-    }
-    prerelease = isPrerelease(tagVersion)
-    version = builder.env.buildNumber
-      ? `${tagVersion}+build.${builder.env.buildNumber}`
-      : tagVersion
-  } else {
-    const manifest = toml.parse(
-      await Deno.readTextFile("./manifest.toml"),
-    ) as { package: Record<string, { version?: string } | undefined> }
-    const baseVersion = manifest.package.analyser?.version ??
-      manifest.package.speller?.version
-    if (!baseVersion) {
-      throw new Error(
-        "manifest.toml has neither package.analyser.version nor " +
-          "package.speller.version",
-      )
-    }
-    version = versionAsDev(
-      baseVersion,
-      builder.env.buildTimestamp,
-      builder.env.buildNumber,
-    )
-  }
-
-  await builder.downloadArtifacts(ANALYSER_FST_BUNDLE, ".")
+  await builder.downloadArtifacts(ANALYSER_BOX, ".")
   await downloadCompressedArtifacts(ANALYSER_DRB)
-  for (const file of [ANALYSER_FST_BUNDLE, ANALYSER_DRB]) {
+  for (const file of [ANALYSER_BOX, ANALYSER_DRB]) {
     if (!await fs.exists(file)) {
       throw new Error(`${file} not found for deployment`)
     }
   }
 
-  const fstFile = `${packageName}_${version}_noarch-all.pkt.tar.zst`
+  const boxFile = analyserBoxName(lang, version)
   const drbFile = `${packageName}_${version}_noarch-all.drb`
-  await Deno.rename(ANALYSER_FST_BUNDLE, fstFile)
+  await Deno.rename(ANALYSER_BOX, boxFile)
   await Deno.rename(ANALYSER_DRB, drbFile)
 
-  const releaseTag = isAnalyserReleaseTag ? tag! : `${packageName}/dev-latest`
-  const artifacts = [fstFile]
+  const releaseTag = isAnalyserReleaseTag ? tag! : analyserDevTag(lang)
+  const artifacts = [boxFile]
   if (await fitsInRelease(drbFile)) {
     artifacts.push(drbFile)
   } else {
@@ -1563,12 +1566,10 @@ export async function pipelineLang() {
     deploySteps.push(command({
       label: `Deploy Proofing (${isProofingReleaseTag ? "Release" : "Dev"})`,
       command: "divvun-actions run lang-proofing-deploy",
-      // It makes the Linux tarball from the .drbs itself, so the step that
-      // makes the .pkt.box, which is for Pahkat-3, cannot hold it up.
       depends_on: [
-        proofingProducer,
         "proofing-bundle-macos",
         "proofing-bundle-windows",
+        "proofing-bundle-box",
       ],
       agents: {
         queue: "linux",
