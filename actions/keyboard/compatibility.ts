@@ -50,22 +50,31 @@ export function templateMismatch(kbdgen: Part, template: Part): string | null {
     : `${template.name} is too old for ${kbdgen.name}, which gives keyboards proofing packages. The template reads .bhfst spellers, so its app would have no suggestions. Merge the template's change to proofing packages into its main.`
 }
 
-/** The keys of a layout's `iOS` and `android` configs. */
-function configKeys(layout: unknown): string[] {
+/** The keys of a layout's `iOS` config and those of its `android` config. */
+function configKeys(layout: unknown): string[][] {
   const sections = layout as Record<string, { config?: object } | undefined>
-  return ["iOS", "android"].flatMap((section) =>
+  return ["iOS", "android"].map((section) =>
     Object.keys(sections?.[section]?.config ?? {})
   )
 }
 
-/** What is wrong with giving `kbdgen` these layouts, by tag, if anything is. */
+/**
+ * What is wrong with giving `kbdgen` these layouts, by tag, if anything is.
+ * Each kbdgen ignores the other's keys, so a config with both fits either, and
+ * one with only the other's makes a keyboard without suggestions.
+ */
 export function layoutMismatch(
   kbdgen: Part,
   layouts: Record<string, unknown>,
 ): string | null {
-  const refused = kbdgen.proofing ? SPELLER_KEYS : [PROOFING_KEY]
+  const [read, ignored] = kbdgen.proofing
+    ? [[PROOFING_KEY], SPELLER_KEYS]
+    : [SPELLER_KEYS, [PROOFING_KEY]]
   const tags = Object.keys(layouts).filter((tag) =>
-    configKeys(layouts[tag]).some((key) => refused.includes(key))
+    configKeys(layouts[tag]).some((keys) =>
+      keys.some((key) => ignored.includes(key)) &&
+      !keys.some((key) => read.includes(key))
+    )
   ).sort()
   if (tags.length === 0) return null
   return kbdgen.proofing
@@ -73,7 +82,7 @@ export function layoutMismatch(
       tags.join(", ")
     }. They name a .bhfst speller with ${
       SPELLER_KEYS.join(" and ")
-    }. Name its proofing package in their keyboard-* repositories instead, with ${PROOFING_KEY} and proofingTag.`
+    }. Name its proofing package too in their keyboard-* repositories, with ${PROOFING_KEY} and proofingTag.`
     : `${kbdgen.name} is too old for these layouts, whose proofing packages it does not know: ${
       tags.join(", ")
     }. ${NEWER_KBDGEN}`

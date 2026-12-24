@@ -49,6 +49,16 @@ Deno.test("every layout that does not fit kbdgen is named", () => {
   )
 })
 
+Deno.test("a layout with the keys of both kbdgens fits either", () => {
+  const iOS = { config: { ...speller.iOS.config, ...proofing.android.config } }
+  equal(layoutMismatch(newKbdgen, { se: { iOS, android: iOS } }), null)
+  equal(layoutMismatch(oldKbdgen, { se: { iOS, android: iOS } }), null)
+  match(
+    layoutMismatch(newKbdgen, { se: { iOS, android: speller.iOS } }) ?? "",
+    /too old for kbdgen 4\.0\.0: se\./,
+  )
+})
+
 Deno.test("layouts that fit kbdgen, or have no speller, pass", () => {
   const plain = { nb: { iOS: {} }, nn: { android: { config: null } }, sv: {} }
   equal(layoutMismatch(newKbdgen, { se: proofing, ...plain }), null)
