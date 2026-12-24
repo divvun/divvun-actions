@@ -17,8 +17,14 @@ import * as builder from "~/builder.ts"
 import {
   pipelineMsgrammar,
   runMsgrammarInstaller,
+  runMsgrammarPahkatPublish,
   runMsgrammarPublish,
 } from "~/pipelines/msgrammar.ts"
+import {
+  runWordProfilesInstaller,
+  runWordProfilesPublish,
+  runWordProfilesSign,
+} from "~/pipelines/msgrammar-profiles.ts"
 import { BuildkitePipeline } from "~/builder/pipeline.ts"
 import { BUILD_TIMESTAMP } from "~/util/env.ts"
 import {
@@ -451,6 +457,10 @@ const libraryActions: ActionParser[] = [
 const applicationActions: ActionParser[] = [
   action("msgrammar-installer", runMsgrammarInstaller),
   action("msgrammar-publish", runMsgrammarPublish),
+  action("msgrammar-pahkat-publish", runMsgrammarPahkatPublish),
+  action("word-profiles-sign", runWordProfilesSign),
+  action("word-profiles-installer", runWordProfilesInstaller),
+  action("word-profiles-publish", runWordProfilesPublish),
   action("divvun-wind-installer", runWindInstaller),
   action("divvun-wind-publish", runWindPublish),
   action("windivvun-test", runWindivvunTest),

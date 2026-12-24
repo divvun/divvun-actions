@@ -1,7 +1,17 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict"
-import { type CommandStep, validatePipeline } from "~/builder/pipeline.ts"
+import {
+  type BuildkitePipeline,
+  type CommandStep,
+  validatePipeline,
+} from "~/builder/pipeline.ts"
 import * as path from "@std/path"
 import * as toml from "@std/toml"
+import {
+  edition,
+  newestProfiles,
+  nothing,
+  withCheckout,
+} from "~/pipelines/msgrammar_testing.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
 Deno.env.set("BUILDKITE", "true")
@@ -10,7 +20,6 @@ Deno.env.delete("BUILDKITE_PLUGINS")
 const {
   MSGRAMMAR_PAYLOADS,
   MSGRAMMAR_TARGET,
-  msgrammarManifest,
   sha256,
   verifyMsgrammarBuild,
 } = await import("~/actions/msgrammar/bundle.ts")
@@ -24,6 +33,33 @@ const {
   runMsgrammarPublish,
   verifyMsgrammarInstaller,
 } = await import("~/pipelines/msgrammar.ts")
+
+async function ciPipeline(answer: () => Response): Promise<BuildkitePipeline> {
+  let pipeline: BuildkitePipeline = { steps: [] }
+  await withCheckout(edition("1.0.0"), answer, async () => {
+    pipeline = await createCiPipeline()
+  })
+  return pipeline
+}
+
+Deno.test("msgrammar is on Pahkat only after the profiles it depends on", async () => {
+  builder.env.branch = "main"
+  builder.env.tag = undefined
+  builder.env.pullRequest = "false"
+  for (
+    const [answer, after] of [
+      [nothing, ["publish", "word-profiles-publish"]],
+      [newestProfiles("1.0.0-dev.20261225T101500Z+build.7"), ["publish"]],
+    ] as const
+  ) {
+    const steps = (await ciPipeline(answer)).steps as CommandStep[]
+    const last = steps.at(-1)!
+    strictEqual(last.command, "divvun-actions run msgrammar-pahkat-publish")
+    deepStrictEqual(last.depends_on, after)
+    const keys = steps.map((step) => step.key)
+    ok(after.every((key) => keys.includes(key)))
+  }
+})
 
 Deno.test("msgrammar packages after checks and publishes only trusted main/version builds", async () => {
   for (
@@ -43,10 +79,14 @@ Deno.test("msgrammar packages after checks and publishes only trusted main/versi
     builder.env.branch = branch
     builder.env.tag = tag
     builder.env.pullRequest = pullRequest
-    const pipeline = await createCiPipeline()
+    const pipeline = await ciPipeline(nothing)
     validatePipeline(pipeline)
     strictEqual(msgrammarReleaseMode(), mode)
-    strictEqual(pipeline.steps.length, mode ? 3 : 2)
+    // Only main is published on Pahkat too: there, tags would be stable.
+    strictEqual(
+      pipeline.steps.length,
+      mode === "dev" ? 7 : mode === "release" ? 3 : 2,
+    )
     const step = pipeline.steps[0] as CommandStep
     strictEqual(step.key, "check-build-x86_64-pc-windows-msvc")
     strictEqual(step.command, "pwsh -NoProfile -File scripts/buildkite.ps1")
@@ -76,58 +116,6 @@ Deno.test("msgrammar packages after checks and publishes only trusted main/versi
       ok(!command.soft_fail && !command.allow_dependency_failure)
     }
   }
-})
-
-Deno.test("msgrammar registers with Word on install, and unregisters on uninstall", () => {
-  const manifest = toml.parse(msgrammarManifest(".", "0.1.0"))
-  const pkg = manifest.package as Record<string, unknown>
-  strictEqual(pkg.id, "no.divvun.msgrammar")
-  strictEqual(pkg.architecture, "x64")
-  strictEqual(pkg.privileges, "user")
-  strictEqual(pkg.default_dir, "#{localappdata}/Divvun/WordAddin/setup")
-  deepStrictEqual(manifest.reboot, { restart_manager: false })
-  const files = (manifest.files as Array<{ source: string }>).map((file) =>
-    file.source
-  )
-  deepStrictEqual(files, [
-    "divvun_msproofing_addin.dll",
-    "divvun-msproofing-worker.exe",
-    "divvun-msproofing-install.exe",
-    "divvun-msproofing-probe.exe",
-    "Install-WordAddin.ps1",
-    "Register-WordAddin.ps1",
-    "New-WordAddinPackage.ps1",
-    "INSTALL.md",
-  ])
-  // Each has to succeed: a failed registration is a failed install, and a
-  // failed unregistration leaves the add-in installed.
-  const powershell = {
-    command: "#{sys}/WindowsPowerShell/v1.0/powershell.exe",
-    wait: true,
-    show: "hidden",
-    required: true,
-  }
-  deepStrictEqual(manifest.run, [
-    {
-      ...powershell,
-      phase: "after_install",
-      arguments:
-        '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "#{app}/Install-WordAddin.ps1"',
-    },
-    {
-      ...powershell,
-      phase: "before_uninstall",
-      arguments:
-        "-NoProfile -NonInteractive -Command \"if (Get-Process WINWORD -ErrorAction SilentlyContinue) { [Console]::Error.WriteLine('Close Word and uninstall again.'); exit 1 }\"",
-    },
-    {
-      ...powershell,
-      phase: "before_uninstall",
-      arguments:
-        '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "#{app}/Register-WordAddin.ps1" -Unregister',
-    },
-  ])
-  strictEqual(manifest.registry, undefined)
 })
 
 Deno.test("msgrammar rejects failed checks, mixed builds and modified payloads before signing", async () => {
@@ -208,8 +196,8 @@ esac
       "bin/outto",
       `#!/bin/sh
 if [ "$1" = --version ]; then echo "outto 0.1.0+build.9999"; exit; fi
-while [ "$1" != --output ]; do shift; done
-echo installer > "$2"
+cp -R "$5" "$MSGRAMMAR_TEST/staged"
+echo installer > "$7"
 `,
       0o755,
     )
@@ -217,22 +205,25 @@ echo installer > "$2"
       "checkout/Cargo.toml",
       '[workspace.package]\nversion = "0.1.0"\n',
     )
-    await write("checkout/docs/install.md", "")
-    for (
-      const name of [
-        "Install-WordAddin",
-        "Register-WordAddin",
-        "New-WordAddinPackage",
-      ]
-    ) await write(`checkout/scripts/${name}.ps1`, "")
+    await write(
+      "checkout/installer/outto.toml",
+      '[package]\nid = "no.divvun.msproofing"\nversion = "0.1.0"\n',
+    )
+    for (const name of ["LICENSE-APACHE", "LICENSE-MIT"]) {
+      await write(`checkout/${name}`, name)
+    }
 
     const release = "target/x86_64-pc-windows-msvc/release"
     const files = []
     for (const name of MSGRAMMAR_PAYLOADS) {
-      const file = await write(`artifacts/${release}/${name}`, name)
+      // This one writes the configuration, once the worker is signed.
+      const text = name === "divvun-msproofing-install.exe"
+        ? `#!/bin/sh\n[ "$1" = machine ] && cat "$2"/*worker.exe > "$2/made.json"\n`
+        : name
+      const file = await write(`artifacts/${release}/${name}`, text, 0o755)
       files.push({
         path: `${release}/${name}`,
-        bytes: name.length,
+        bytes: text.length,
         sha256: await sha256(file),
       })
     }
@@ -279,6 +270,22 @@ echo installer > "$2"
         "artifact upload divvun-msproofing_x86-64-pc-windows-msvc.UNSIGNED.build.json",
       ],
     )
+    deepStrictEqual(
+      Array.from(Deno.readDirSync(`${root}/staged`), ({ name }) => name).sort(),
+      [
+        "LICENSE-APACHE",
+        "LICENSE-MIT",
+        "divvun-msproofing-worker.exe",
+        "divvun_msproofing_addin.dll",
+        "made.json",
+        "outto.toml",
+      ],
+    )
+    const manifest = toml.parse(
+      await Deno.readTextFile(`${root}/staged/outto.toml`),
+    ) as { package: { id: string; version: string } }
+    strictEqual(manifest.package.id, "no.divvun.msproofing")
+    ok(manifest.package.version.startsWith("0.1.0-dev."))
   },
 })
 

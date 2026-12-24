@@ -57,36 +57,50 @@ export function pahkatCli(): Promise<string> {
 }
 
 /**
- * The newest pahkat CLI the server offers for this agent on the dev
- * channel, through its download link (download.latest): the release link it
- * leads to names the release, whose BLAKE3SUMS and signature lie beside it.
- * The CLI runs only when the signature verifies against the CI key, its
- * trusted comment names that release, and the box's hash is the one listed.
+ * The newest release of `name`, repository included, that the server offers
+ * on the dev channel for `os` and `arch`, through its download link
+ * (download.latest): the release link it leads to names the release. Null
+ * when it offers none.
  */
-async function fetchCli(): Promise<string> {
-  const name = `${PAHKAT_REPOSITORY}/${PAHKAT_CLI_PACKAGE}`
-  const os = Deno.build.os === "darwin" ? "macos" : Deno.build.os
-  const query = new URLSearchParams({
-    os,
-    arch: Deno.build.arch,
-    channel: "dev",
-  })
+export async function latestDevRelease(
+  name: string,
+  os: Os,
+  arch: string,
+): Promise<{ link: URL; version: string; file: string } | null> {
+  const query = new URLSearchParams({ os, arch, channel: "dev" })
   const latest = new URL(
     `v1/download/${name}/latest?${query}`,
     PAHKAT_SERVER,
   )
   const answer = await fetch(latest, { redirect: "manual" })
   await answer.body?.cancel()
+  if (answer.status === 404) return null
   const location = answer.headers.get("location")
   if (answer.status !== 303 || location == null) {
-    throw ExpectedError.create(
-      `${PAHKAT_SERVER} offers no ${name} for ${os} on ${Deno.build.arch} (it answered ${answer.status}), so there is no pahkat CLI to run`,
-    )
+    throw new Error(`${latest} answered ${answer.status}`)
   }
   const link = new URL(location, latest)
-  const parts = link.pathname.split("/")
-  const file = decodeURIComponent(parts.at(-1)!)
-  const version = decodeURIComponent(parts.at(-2)!)
+  const [version, file] = link.pathname.split("/").slice(-2)
+    .map(decodeURIComponent)
+  return { link, version, file }
+}
+
+/**
+ * The newest pahkat CLI the server offers for this agent on the dev
+ * channel, whose BLAKE3SUMS and signature lie beside it. The CLI runs only
+ * when the signature verifies against the CI key, its trusted comment names
+ * that release, and the box's hash is the one listed.
+ */
+async function fetchCli(): Promise<string> {
+  const name = `${PAHKAT_REPOSITORY}/${PAHKAT_CLI_PACKAGE}`
+  const os = Deno.build.os === "darwin" ? "macos" : Deno.build.os as Os
+  const latest = await latestDevRelease(name, os, Deno.build.arch)
+  if (latest == null) {
+    throw ExpectedError.create(
+      `${PAHKAT_SERVER} offers no ${name} for ${os} on ${Deno.build.arch}, so there is no pahkat CLI to run`,
+    )
+  }
+  const { link, version, file } = latest
 
   // The CLI is run until the process exits, so its directory lasts as long.
   const temp = await makeTempDir({ prefix: "pahkat-cli-" })

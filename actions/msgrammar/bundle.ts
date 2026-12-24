@@ -1,9 +1,9 @@
 import * as path from "@std/path"
+import * as toml from "@std/toml"
 import * as builder from "~/builder.ts"
 import { makeOuttoInstaller, windowsOuttoSigning } from "~/actions/outto/lib.ts"
 import sign from "~/services/windows-codesign.ts"
 import * as target from "~/target.ts"
-import { OuttoBuilder } from "~/util/outto.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
 export const MSGRAMMAR_TARGET = "x86_64-pc-windows-msvc"
@@ -12,8 +12,6 @@ export const MSGRAMMAR_TARGET = "x86_64-pc-windows-msvc"
  * crates/msgrammar-core/src/name.rs and its scripts: change them together.
  */
 export const MSGRAMMAR_PRODUCT = "divvun-msproofing"
-/** What Windows' Installed apps lists it as. Word has its name from the DLL. */
-const DISPLAY_NAME = "Divvun MS Office Proofing"
 export const MSGRAMMAR_PAYLOADS = [
   "divvun_msproofing_addin.dll",
   "divvun-msproofing-worker.exe",
@@ -22,11 +20,16 @@ export const MSGRAMMAR_PAYLOADS = [
 ] as const
 /** The build step's record of what it checked and built. */
 export const MSGRAMMAR_BUILD_RECORD = "divvun-msproofing-build.json"
-const SCRIPTS = [
-  "Install-WordAddin.ps1",
-  "Register-WordAddin.ps1",
-  "New-WordAddinPackage.ps1",
+/** What is installed. The rest is for whoever looks into a fault. */
+const INSTALLED = [
+  "divvun_msproofing_addin.dll",
+  "divvun-msproofing-worker.exe",
 ] as const
+/** Writes what the installed files need beside them. */
+const PREPARER = "divvun-msproofing-install.exe"
+const LICENSES = ["LICENSE-APACHE", "LICENSE-MIT"] as const
+/** The product's own manifest of its installer, in its repository. */
+const MANIFEST = "installer/outto.toml"
 
 export async function sha256(file: string): Promise<string> {
   const digest = await crypto.subtle.digest(
@@ -39,63 +42,15 @@ export async function sha256(file: string): Promise<string> {
   ).join("")
 }
 
-const POWERSHELL = {
-  command: "#{sys}/WindowsPowerShell/v1.0/powershell.exe",
-  wait: true,
-  show: "hidden",
-  required: true,
-} as const
+type Manifest = { package: { id: string; version: string } }
 
-/** The arguments that have PowerShell run the payload's script `script`. */
-function runScript(script: typeof SCRIPTS[number], ...args: string[]): string {
-  return [
-    "-NoProfile -NonInteractive -ExecutionPolicy Bypass",
-    `-File "#{app}/${script}"`,
-    ...args,
-  ].join(" ")
+async function readManifest(): Promise<Manifest> {
+  return toml.parse(await Deno.readTextFile(MANIFEST)) as Manifest
 }
 
-export function msgrammarManifest(stage: string, version: string): string {
-  const manifest = new OuttoBuilder(stage, "windows")
-    // The name the product had until December 2026. By it outto knows what it
-    // updates: under another, both would be in Installed apps.
-    .id("no.divvun.msgrammar")
-    .name(DISPLAY_NAME)
-    .publisher("Divvun")
-    .version(version)
-    .url("https://divvun.no/")
-    .architecture("x64")
-    .privileges("user")
-    .defaultDir("#{localappdata}/Divvun/WordAddin/setup")
-    .upgradePolicy("overwrite")
-    .restartManager(false)
-    .removeAppDirOnUninstall(false)
-    .run({
-      ...POWERSHELL,
-      phase: "after_install",
-      arguments: runScript("Install-WordAddin.ps1"),
-    })
-    // With Word open, unregistering leaves the copy of the add-in that Word has
-    // loaded, and the worker's of the language bundles, for a later run of the
-    // script to remove. After this there is none.
-    .run({
-      ...POWERSHELL,
-      phase: "before_uninstall",
-      arguments: '-NoProfile -NonInteractive -Command "' +
-        "if (Get-Process WINWORD -ErrorAction SilentlyContinue) { " +
-        "[Console]::Error.WriteLine('Close Word and uninstall again.'); exit 1 }" +
-        '"',
-    })
-    // outto does this when the add-in is uninstalled, not when it is updated.
-    .run({
-      ...POWERSHELL,
-      phase: "before_uninstall",
-      arguments: runScript("Register-WordAddin.ps1", "-Unregister"),
-    })
-  for (const name of [...MSGRAMMAR_PAYLOADS, ...SCRIPTS, "INSTALL.md"]) {
-    manifest.file({ source: name, dest: "#{app}", overwrite: "always" })
-  }
-  return manifest.build()
+/** The id outto and Pahkat know the installed product by. */
+export async function msgrammarOuttoId(): Promise<string> {
+  return (await readManifest()).package.id
 }
 
 type BuildRecord = {
@@ -152,22 +107,24 @@ export async function bundleMsgrammar(opts: {
   )
   using stage = await makeTempDir({ prefix: "msgrammar-outto-" })
   const hashes: Record<string, string> = {}
-  for (const name of MSGRAMMAR_PAYLOADS) {
+  for (const name of INSTALLED) {
     const file = path.join(stage.path, name)
     await Deno.copyFile(path.join(opts.payloadDir, name), file)
     if (opts.signed) await sign(file)
     hashes[name] = await sha256(file)
   }
-  for (const name of SCRIPTS) {
-    await Deno.copyFile(path.join("scripts", name), path.join(stage.path, name))
-    hashes[name] = await sha256(path.join(stage.path, name))
+  // It records the worker's hash, so it comes after the signing.
+  await builder.exec(path.join(opts.payloadDir, PREPARER), [
+    "machine",
+    stage.path,
+  ])
+  for (const name of LICENSES) {
+    await Deno.copyFile(name, path.join(stage.path, name))
   }
-  await Deno.copyFile("docs/install.md", path.join(stage.path, "INSTALL.md"))
+  const outto = await readManifest()
+  outto.package.version = opts.version
   const configPath = path.join(stage.path, "outto.toml")
-  await Deno.writeTextFile(
-    configPath,
-    msgrammarManifest(stage.path, opts.version),
-  )
+  await Deno.writeTextFile(configPath, toml.stringify(outto))
   await makeOuttoInstaller({
     configPath,
     sourceDir: stage.path,

@@ -24,6 +24,8 @@ const SECRET_REQUIRED_ACTIONS = new Set([
   "libreoffice-extension-build-oxt-windows",
   "libreoffice-extension-installer-macos",
   "libreoffice-extension-installer-windows",
+  "word-profiles-sign",
+  "word-profiles-installer",
 ])
 
 export function isPrivilegedPipelineAction(

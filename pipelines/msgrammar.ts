@@ -8,18 +8,33 @@ import {
   MSGRAMMAR_PAYLOADS,
   MSGRAMMAR_PRODUCT,
   MSGRAMMAR_TARGET,
+  msgrammarOuttoId,
   sha256,
 } from "~/actions/msgrammar/bundle.ts"
 import type { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
+import {
+  WORD_PROFILES_PACKAGE,
+  WORD_PROFILES_PUBLISH,
+  wordProfilesSteps,
+  workspaceLicense,
+} from "~/pipelines/msgrammar-profiles.ts"
 import * as targetModule from "~/target.ts"
 import { assetStem, assetTarget } from "~/util/asset_name.ts"
 import { GitHub } from "~/util/github.ts"
+import {
+  downloadArtifacts,
+  publishRelease,
+  versionInName,
+} from "~/util/pahkat.ts"
+import { uploadPahkatArtifact } from "~/util/pahkat_artifacts.ts"
 import { versionAsDev } from "~/util/shared.ts"
 import { makeTempDir } from "~/util/temp.ts"
 
 const BUILD = `check-build-${MSGRAMMAR_TARGET}`
 const PACKAGE = `installer-${MSGRAMMAR_TARGET}`
 const INSTALLER = `${MSGRAMMAR_PRODUCT}_${assetTarget(MSGRAMMAR_TARGET)}.exe`
+/** The GitHub release main's builds replace. */
+const DEV_TAG = "dev-latest"
 
 export function msgrammarReleaseMode(): "release" | "dev" | null {
   if (builder.env.pullRequest && builder.env.pullRequest !== "false") {
@@ -46,7 +61,7 @@ function command(input: CommandStep): CommandStep {
   }
 }
 
-export function pipelineMsgrammar(): BuildkitePipeline {
+export async function pipelineMsgrammar(): Promise<BuildkitePipeline> {
   const mode = msgrammarReleaseMode()
   const steps: BuildkitePipeline["steps"] = [
     command({
@@ -75,6 +90,23 @@ export function pipelineMsgrammar(): BuildkitePipeline {
       concurrency: 1,
       concurrency_group: "msgrammar/releases",
     }))
+  }
+  // There are no stable releases on Pahkat yet, so a tag publishes none.
+  if (mode === "dev") {
+    // The server refuses a package that depends on one it does not have.
+    const profiles = await wordProfilesSteps(BUILD)
+    steps.push(
+      ...profiles,
+      command({
+        key: "pahkat-publish",
+        label: "Publish on Pahkat (dev)",
+        agents: { queue: "linux" },
+        depends_on: profiles.length > 0
+          ? ["publish", WORD_PROFILES_PUBLISH]
+          : ["publish"],
+        command: "divvun-actions run msgrammar-pahkat-publish",
+      }),
+    )
   }
   return { steps }
 }
@@ -124,7 +156,46 @@ export async function runMsgrammarInstaller() {
     ),
     signed,
   })
+  if (msgrammarReleaseMode() === "dev") {
+    await uploadPahkatArtifact(MSGRAMMAR_PRODUCT, result.installer, {
+      name: `${MSGRAMMAR_PRODUCT}_${version}_windows.exe`,
+      keep: true,
+    })
+  }
   for (const file of Object.values(result)) await builder.uploadArtifacts(file)
+}
+
+/** Publish the installer of this build of main on Pahkat's dev channel. */
+export async function runMsgrammarPahkatPublish() {
+  if (msgrammarReleaseMode() !== "dev") {
+    throw new Error("Only a build of main is published on Pahkat, as dev")
+  }
+  using dir = await makeTempDir({ prefix: "msgrammar-pahkat-" })
+  const artifacts = await downloadArtifacts(MSGRAMMAR_PRODUCT, [{
+    name: "*_windows.exe",
+    kind: "outto-windows",
+    outtoId: await msgrammarOuttoId(),
+    arch: ["x86_64"],
+    // Windows 11, which its installer asks for too.
+    minOsVersion: "10.0.22000",
+  }], dir.path)
+  await publishRelease({
+    package: MSGRAMMAR_PRODUCT,
+    version: versionInName(artifacts[0].path, MSGRAMMAR_PRODUCT),
+    tag: DEV_TAG,
+    metadata: {
+      names: { en: "Divvun MS Office Proofing" },
+      descriptions: {
+        en:
+          "Spelling and grammar checking in Microsoft Word for the languages whose proofing tools are installed",
+      },
+      authors: ["Divvun"],
+      ...await workspaceLicense(),
+      tags: ["cat:speller-engines"],
+      dependencies: { [WORD_PROFILES_PACKAGE]: null },
+    },
+    artifacts,
+  })
 }
 
 export async function verifyMsgrammarInstaller(
@@ -214,7 +285,7 @@ export async function runMsgrammarPublish() {
       name: `v${version}`,
     })
   } else {
-    await gh.updateRelease("dev-latest", files, {
+    await gh.updateRelease(DEV_TAG, files, {
       draft: false,
       prerelease: true,
       name: `v${version}`,
