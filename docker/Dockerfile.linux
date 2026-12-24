@@ -285,9 +285,9 @@ RUN curl -fsSL 'https://pahkat.uit.no/artifacts/thfst-tools_1.0.0-alpha.2_linux_
     bsdtar -xf thfst-tools.txz -C /usr/local && \
     rm thfst-tools.txz
 
-# hfst (dev-latest @ 2026-12-24 (3), /opt/divvun/bin, off PATH)
+# hfst (dev-latest @ 2026-12-24 (4), /opt/divvun/bin, off PATH)
 RUN set -eu && \
-    echo 'hfst dev-latest refresh: 2026-12-24 (3)' && \
+    echo 'hfst dev-latest refresh: 2026-12-24 (4)' && \
     URL=$(curl -fsSL https://api.github.com/repos/divvun/hfst-rs/releases/tags/dev-latest \
           | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*hfst[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_][^"]*\.tgz"' \
           | head -1 \
@@ -345,9 +345,9 @@ RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-2.44.8.zip"
     ./aws/install && \
     rm awscliv2.zip
 
-# divvun-runtime (dev-latest @ 2026-12-24 (2))
+# divvun-runtime (dev-latest @ 2026-12-24 (3))
 RUN set -eu && \
-    echo 'divvun-runtime dev-latest refresh: 2026-12-24 (2)' && \
+    echo 'divvun-runtime dev-latest refresh: 2026-12-24 (3)' && \
     URL=$(curl -fsSL https://api.github.com/repos/divvun/divvun-runtime/releases/tags/dev-latest \
           | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*divvun-runtime[-_]x86[-_]64[-_]unknown[-_]linux[-_]gnu[-_][^"]*\.tgz"' \
           | head -1 \
