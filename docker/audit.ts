@@ -50,6 +50,11 @@ async function latestNode(pinned: string): Promise<string> {
 
 const checks: Check[] = [
   {
+    label: "lexd",
+    pinned: versions.lexd.version,
+    repo: "apertium/lexd",
+  },
+  {
     label: "openbao",
     pinned: versions.openbao,
     repo: "openbao/openbao",

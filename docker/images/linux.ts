@@ -21,6 +21,7 @@ import {
   imageStamp,
   kbdgen,
   knownHosts,
+  lexd,
   libtorch,
   minisign,
   mkdir,
@@ -240,6 +241,7 @@ export default defineImage({
     minisign(),
     rcodesign(),
     vulkanSdk(),
+    lexd(),
     gitLfsInit(),
     knownHosts(),
     mkdir({

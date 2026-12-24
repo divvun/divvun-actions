@@ -399,6 +399,18 @@ RUN curl -fsSL https://sdk.lunarg.com/sdk/download/1.4.363.0/linux/vulkansdk-lin
     rm vulkansdk.tar.xz
 ENV PATH="$VULKAN_SDK/bin:$PATH"
 
+# lexd@1.3.5
+RUN curl -fsSL "https://github.com/apertium/lexd/releases/download/v1.3.5/lexd-1.3.5.tar.bz2" -o /tmp/lexd.tar.bz2 && \
+    echo "4531686c0b7b71c87b3c17d709e99e3ea3eefec35968de69c45b60ccda872cb4  /tmp/lexd.tar.bz2" | sha256sum -c - && \
+    tar -xf /tmp/lexd.tar.bz2 -C /tmp && \
+    cd /tmp/lexd-1.3.5 && \
+    autoreconf -fi && \
+    ./configure CXX=g++ && \
+    make -j"$(nproc)" install && \
+    cd / && \
+    rm -r /tmp/lexd.tar.bz2 /tmp/lexd-1.3.5 && \
+    lexd --version
+
 # git-lfs init
 RUN git lfs install
 
