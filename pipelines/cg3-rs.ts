@@ -6,6 +6,7 @@ import * as targetModule from "~/target.ts"
 import { downloadBinary, downloadBinaryCmd } from "~/util/artifact_download.ts"
 import { assetFileName, assetStem } from "~/util/asset_name.ts"
 import { GitHub } from "~/util/github.ts"
+import { writePkgConfig } from "~/util/pkg_config.ts"
 import { createSignedChecksums, release } from "~/util/hash.ts"
 import { Tar, versionAsDev, Zip } from "~/util/shared.ts"
 import { makeTempDir } from "~/util/temp.ts"
@@ -21,6 +22,9 @@ import {
   type WasmPackage,
   wasmPackageStep,
 } from "~/util/binding_packages.ts"
+
+/** The CG-3 whose grammars and options cg3-rs keeps to. */
+const CG3_VERSION = "1.7.0"
 
 const TARGETS = [
   "aarch64-apple-darwin",
@@ -444,6 +448,9 @@ export async function runCg3RsPublish() {
       }
 
       await Deno.copyFile(src, path.join(stagingDir, `${name}${ext}`))
+    }
+    if (target.includes("linux")) {
+      await writePkgConfig(stagingDir, "cg3", CG3_VERSION)
     }
 
     const archiveExt = isWindows ? "zip" : "tgz"

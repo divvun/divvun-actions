@@ -6,6 +6,7 @@ import * as targetModule from "~/target.ts"
 import { downloadBinary, downloadBinaryCmd } from "~/util/artifact_download.ts"
 import { assetFileName, assetStem } from "~/util/asset_name.ts"
 import { GitHub } from "~/util/github.ts"
+import { writePkgConfig } from "~/util/pkg_config.ts"
 import { createSignedChecksums, release } from "~/util/hash.ts"
 import { Tar, versionAsDev, Zip } from "~/util/shared.ts"
 import { makeTempDir } from "~/util/temp.ts"
@@ -23,6 +24,9 @@ import {
   type WasmPackage,
   wasmPackageStep,
 } from "~/util/binding_packages.ts"
+
+/** The hfst whose tools hfst-rs keeps to. */
+const HFST_VERSION = "3.17.1"
 
 const TARGETS = [
   "aarch64-apple-darwin",
@@ -509,6 +513,9 @@ export async function runHfstRsPublish() {
     const stagingDir = assetStem("hfst", target, version)
     await Deno.mkdir(stagingDir)
     await Deno.copyFile(inputPath, path.join(stagingDir, name))
+    if (target.includes("linux")) {
+      await writePkgConfig(stagingDir, "hfst", HFST_VERSION)
+    }
 
     const ext = isWindows ? "zip" : "tgz"
     const outPath = path.join(

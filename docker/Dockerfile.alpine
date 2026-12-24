@@ -154,9 +154,9 @@ RUN curl -fsSL 'https://pahkat.uit.no/devtools/download/pahkat-uploader?platform
     bsdtar -xf pahkat-uploader.txz -C /usr/local && \
     rm pahkat-uploader.txz
 
-# hfst (dev-latest @ 2026-12-24 (2), /opt/divvun/bin, off PATH)
+# hfst (dev-latest @ 2026-12-24 (3), /opt/divvun/bin, off PATH)
 RUN set -eu && \
-    echo 'hfst dev-latest refresh: 2026-12-24 (2)' && \
+    echo 'hfst dev-latest refresh: 2026-12-24 (3)' && \
     URL=$(curl -fsSL https://api.github.com/repos/divvun/hfst-rs/releases/tags/dev-latest \
           | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*hfst[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_][^"]*\.tgz"' \
           | head -1 \
@@ -170,6 +170,7 @@ RUN set -eu && \
     install -m 755 /tmp/hfst[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/hfst /opt/divvun/bin/hfst && \
     /opt/divvun/bin/hfst install-symlinks /opt/divvun/bin && \
     test -L /opt/divvun/bin/hfst-lexc || { echo 'hfst install-symlinks produced no symlinks' >&2; exit 1; } && \
+    install -D -m 644 -t /usr/local/lib/pkgconfig /tmp/hfst[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/hfst.pc && \
     rm -rf /tmp/hfst.tgz /tmp/hfst[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*
 
 # foma-rs (dev-latest @ 2026-10-07, /opt/divvun/bin, off PATH)
@@ -188,9 +189,9 @@ RUN set -eu && \
     install -m 755 /tmp/foma[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/foma /tmp/foma[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/flookup /tmp/foma[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/cgflookup /opt/divvun/bin/ && \
     rm -rf /tmp/foma.tgz /tmp/foma[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*
 
-# cg3 (dev-latest @ 2026-12-24, /opt/divvun/bin, off PATH)
+# cg3 (dev-latest @ 2026-12-24 (2), /opt/divvun/bin, off PATH)
 RUN set -eu && \
-    echo 'cg3 dev-latest refresh: 2026-12-24' && \
+    echo 'cg3 dev-latest refresh: 2026-12-24 (2)' && \
     URL=$(curl -fsSL https://api.github.com/repos/divvun/cg3-rs/releases/tags/dev-latest \
           | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*cg3[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_][^"]*\.tgz"' \
           | head -1 \
@@ -201,6 +202,8 @@ RUN set -eu && \
     curl -fsSL "$URL" -o /tmp/cg3.tgz && \
     tar -xf /tmp/cg3.tgz -C /tmp && \
     install -d /opt/divvun/bin && \
+    install -D -m 644 -t /usr/local/lib/pkgconfig /tmp/cg3[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/cg3.pc && \
+    rm /tmp/cg3[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/cg3.pc && \
     install -m 755 /tmp/cg3[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/* /opt/divvun/bin/ && \
     test -x /opt/divvun/bin/vislcg3 || { echo 'cg3 archive is missing vislcg3' >&2; exit 1; } && \
     rm -rf /tmp/cg3.tgz /tmp/cg3[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*

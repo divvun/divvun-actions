@@ -14,7 +14,7 @@ const PREFIX = "/opt/divvun/bin"
  * so Docker reuses the cached layer even when the upstream build changes.
  * This token is echoed inside the RUN so changing it is a cache miss.
  */
-const REFRESH = "2026-12-24 (2)"
+const REFRESH = "2026-12-24 (3)"
 
 /**
  * Install Rust hfst from divvun/hfst-rs `dev-latest`.
@@ -64,6 +64,9 @@ export function hfst(opts: { prefix?: string } = {}): Tool {
         }/hfst ${prefix}/hfst && \\`,
         `    ${prefix}/hfst install-symlinks ${prefix} && \\`,
         `    test -L ${prefix}/hfst-lexc || { echo 'hfst install-symlinks produced no symlinks' >&2; exit 1; } && \\`,
+        `    install -D -m 644 -t /usr/local/lib/pkgconfig /tmp/${
+          assetGlob("hfst", TARGET)
+        }/hfst.pc && \\`,
         `    rm -rf /tmp/hfst.tgz /tmp/${assetGlob("hfst", TARGET)}`,
       ].join("\n")
     },

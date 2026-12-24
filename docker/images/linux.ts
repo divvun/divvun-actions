@@ -79,9 +79,6 @@ const GIELLA_PACKAGES = [
   "gawk",
   // uconv
   "icu-devtools",
-  // cg3.pc: a language that finds one makes its release grammar with
-  // `vislcg3 --nrules-v`, and otherwise with giella-core's gc-release.awk
-  "libcg3-dev",
   // xmllint
   "libxml2-utils",
   "perl",
@@ -93,8 +90,6 @@ const GIELLA_PACKAGES = [
  * Apertium language data with, besides Apertium's own tools.
  */
 const APERTIUM_PACKAGES = [
-  // hfst.pc, which their configure asks pkg-config for
-  "libhfst-dev",
   // apertium-gen-modes
   "xsltproc",
 ]

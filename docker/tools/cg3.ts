@@ -15,7 +15,7 @@ const PREFIX = "/opt/divvun/bin"
  * binaries it happened to fetch first, no matter how far `dev-latest` has
  * moved. This token is echoed inside the RUN so changing it is a cache miss.
  */
-const REFRESH = "2026-12-24"
+const REFRESH = "2026-12-24 (2)"
 
 /**
  * Install the Rust cg3 tools from the rolling `dev-latest` release on
@@ -58,6 +58,10 @@ export function cg3(opts: { prefix?: string } = {}): Tool {
         `    curl -fsSL "$URL" -o /tmp/cg3.tgz && \\`,
         `    tar -xf /tmp/cg3.tgz -C /tmp && \\`,
         `    install -d ${prefix} && \\`,
+        `    install -D -m 644 -t /usr/local/lib/pkgconfig /tmp/${
+          assetGlob("cg3", TARGET)
+        }/cg3.pc && \\`,
+        `    rm /tmp/${assetGlob("cg3", TARGET)}/cg3.pc && \\`,
         `    install -m 755 /tmp/${
           assetGlob("cg3", TARGET)
         }/* ${prefix}/ && \\`,
