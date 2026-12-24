@@ -26,7 +26,7 @@ POLICIES=(ci-builder pahkat-publish-ci)
 # also admits divvun's keyboard-sjd-x-private, which that file refuses.
 PIPELINES=(
   'lang-*' 'dict-*' 'keyboard-*' 'shared-*' 'template-*'
-  blobby borealium-dot-org cg3-rs divvun-actions divvun-dev-keyboard divvun-keyboard
+  apertium-build blobby borealium-dot-org cg3-rs divvun-actions divvun-dev-keyboard divvun-keyboard
   divvun-runtime divvun-speech-py divvun-statsd divvun-wind
   divvun-worker-grammar divvun-worker-speller divvun-worker-tts divvunspell
   divvunspell-libreoffice

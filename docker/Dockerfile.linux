@@ -83,11 +83,8 @@ RUN apt-get update && \
     libxml2-utils \
     perl \
     xz-utils \
-    apertium-dev \
-    apertium-lex-tools-dev \
-    hfst-ospell-dev \
     libhfst-dev \
-    lttoolbox-dev \
+    xsltproc \
     clang-23 \
     clang-format-23 \
     clang-tidy-23 \
@@ -399,16 +396,32 @@ RUN curl -fsSL https://sdk.lunarg.com/sdk/download/1.4.363.0/linux/vulkansdk-lin
     rm vulkansdk.tar.xz
 ENV PATH="$VULKAN_SDK/bin:$PATH"
 
-# lexd@1.3.5
-RUN curl -fsSL "https://github.com/apertium/lexd/releases/download/v1.3.5/lexd-1.3.5.tar.bz2" -o /tmp/lexd.tar.bz2 && \
-    echo "4531686c0b7b71c87b3c17d709e99e3ea3eefec35968de69c45b60ccda872cb4  /tmp/lexd.tar.bz2" | sha256sum -c - && \
-    tar -xf /tmp/lexd.tar.bz2 -C /tmp && \
-    cd /tmp/lexd-1.3.5 && \
-    autoreconf -fi && \
-    ./configure CXX=g++ && \
-    make -j"$(nproc)" install && \
-    cd / && \
-    rm -r /tmp/lexd.tar.bz2 /tmp/lexd-1.3.5 && \
+# Apertium's tools (dev-latest @ 2026-12-24)
+RUN set -eu && \
+    echo 'apertium-build dev-latest refresh: 2026-12-24' && \
+    curl -fsSL https://api.github.com/repos/divvun/apertium-build/releases/tags/dev-latest -o /tmp/release.json && \
+    URL=$(grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/lttoolbox[-_]x86[-_]64[-_]unknown[-_]linux[-_]gnu[-_][^"]*\.tgz"' /tmp/release.json | head -1 | sed -E 's/.*"(https:[^"]+)"$/\1/') && \
+    test -n "$URL" || { echo 'no lttoolbox asset for x86_64-unknown-linux-gnu on dev-latest' >&2; exit 1; } && \
+    echo "installing $URL" && \
+    mkdir -p /etc/divvun-actions && echo "lttoolbox $URL" >> /etc/divvun-actions/installed-tools && \
+    curl -fsSL "$URL" | tar -xzf - -C / --no-same-owner --no-overwrite-dir && \
+    URL=$(grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/lexd[-_]x86[-_]64[-_]unknown[-_]linux[-_]gnu[-_][^"]*\.tgz"' /tmp/release.json | head -1 | sed -E 's/.*"(https:[^"]+)"$/\1/') && \
+    test -n "$URL" || { echo 'no lexd asset for x86_64-unknown-linux-gnu on dev-latest' >&2; exit 1; } && \
+    echo "installing $URL" && \
+    mkdir -p /etc/divvun-actions && echo "lexd $URL" >> /etc/divvun-actions/installed-tools && \
+    curl -fsSL "$URL" | tar -xzf - -C / --no-same-owner --no-overwrite-dir && \
+    URL=$(grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/apertium[-_]x86[-_]64[-_]unknown[-_]linux[-_]gnu[-_][^"]*\.tgz"' /tmp/release.json | head -1 | sed -E 's/.*"(https:[^"]+)"$/\1/') && \
+    test -n "$URL" || { echo 'no apertium asset for x86_64-unknown-linux-gnu on dev-latest' >&2; exit 1; } && \
+    echo "installing $URL" && \
+    mkdir -p /etc/divvun-actions && echo "apertium $URL" >> /etc/divvun-actions/installed-tools && \
+    curl -fsSL "$URL" | tar -xzf - -C / --no-same-owner --no-overwrite-dir && \
+    URL=$(grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*/apertium-lex-tools[-_]x86[-_]64[-_]unknown[-_]linux[-_]gnu[-_][^"]*\.tgz"' /tmp/release.json | head -1 | sed -E 's/.*"(https:[^"]+)"$/\1/') && \
+    test -n "$URL" || { echo 'no apertium-lex-tools asset for x86_64-unknown-linux-gnu on dev-latest' >&2; exit 1; } && \
+    echo "installing $URL" && \
+    mkdir -p /etc/divvun-actions && echo "apertium-lex-tools $URL" >> /etc/divvun-actions/installed-tools && \
+    curl -fsSL "$URL" | tar -xzf - -C / --no-same-owner --no-overwrite-dir && \
+    rm /tmp/release.json && \
+    echo /usr/local/share/aclocal > /usr/share/aclocal/dirlist && \
     lexd --version
 
 # git-lfs init

@@ -73,6 +73,8 @@ const GENERATED = [
   ["drb-kicker-deploy"],
   ["drb-kicker-bump-manifest"],
   ["foma-rs-publish"],
+  ["apertium-build-tools"],
+  ["apertium-build-publish"],
   ["frakt-publish"],
   ["gut-publish"],
   ["hfst-rs-publish"],

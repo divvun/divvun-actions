@@ -42,6 +42,7 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
   "rsigncode",
   "hfst-rs",
   "foma-rs",
+  "apertium-build",
   "cg3-rs",
   "divvun-actions",
   "keyboard-viewer",

@@ -68,6 +68,11 @@ import {
   runHfstRsPypiPublish,
   runHfstRsSwiftPublish,
 } from "./pipelines/hfst-rs.ts"
+import {
+  pipelineApertiumBuild,
+  runApertiumBuildPublish,
+  runApertiumBuildTools,
+} from "./pipelines/apertium-build/mod.ts"
 import { pipelineFomaRs, runFomaRsPublish } from "./pipelines/foma-rs.ts"
 import {
   pipelineCg3Rs,
@@ -414,6 +419,8 @@ const libraryActions: ActionParser[] = [
   action("hfst-rs-pypi-publish", runHfstRsPypiPublish),
   action("hfst-rs-swift-publish", runHfstRsSwiftPublish),
   action("foma-rs-publish", runFomaRsPublish),
+  action("apertium-build-tools", runApertiumBuildTools),
+  action("apertium-build-publish", runApertiumBuildPublish),
   action("cg3-rs-publish", runCg3RsPublish),
   action("cg3-rs-npm-publish", runCg3RsNpmPublish),
   action("cg3-rs-pypi-publish", runCg3RsPypiPublish),
@@ -636,6 +643,7 @@ const REPOSITORY_PIPELINES = new Map<string, PipelineFactory>([
   ["rsigncode", pipelineRsigncode],
   ["hfst-rs", pipelineHfstRs],
   ["foma-rs", pipelineFomaRs],
+  ["apertium-build", pipelineApertiumBuild],
   ["cg3-rs", pipelineCg3Rs],
   ["divvun-actions", pipelineDivvunActions],
   ["borealium.org", pipelineBorealium],

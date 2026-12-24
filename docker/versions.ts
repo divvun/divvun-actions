@@ -10,12 +10,6 @@ export const versions = {
     version: "1.5.0",
     sha256: "95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d",
   },
-  // The checksum is of the release's lexd-<version>.tar.bz2: change the two
-  // together.
-  lexd: {
-    version: "1.3.5",
-    sha256: "4531686c0b7b71c87b3c17d709e99e3ea3eefec35968de69c45b60ccda872cb4",
-  },
   b3sum: "1.8.9",
   awsCli: "2.44.8",
   // The Linux image's, from NodeSource. The Windows image's is below.

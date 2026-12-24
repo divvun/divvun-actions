@@ -1,6 +1,7 @@
 import { defineImage } from "../lib/image.ts"
 import {
   androidSdk,
+  apertium,
   aptRepo,
   arm64UbuntuCross,
   awsCli,
@@ -21,7 +22,6 @@ import {
   imageStamp,
   kbdgen,
   knownHosts,
-  lexd,
   libtorch,
   minisign,
   mkdir,
@@ -89,15 +89,14 @@ const GIELLA_PACKAGES = [
 ]
 
 /**
- * What the lang-*-x-ext-apertium repositories build their Apertium language
- * data with, whose configure asks pkg-config for each.
+ * What lang-gag and the lang-*-x-ext-apertium repositories build their
+ * Apertium language data with, besides Apertium's own tools.
  */
 const APERTIUM_PACKAGES = [
-  "apertium-dev",
-  "apertium-lex-tools-dev",
-  "hfst-ospell-dev",
+  // hfst.pc, which their configure asks pkg-config for
   "libhfst-dev",
-  "lttoolbox-dev",
+  // apertium-gen-modes
+  "xsltproc",
 ]
 
 const TAURI_GTK_PACKAGES = [
@@ -241,7 +240,7 @@ export default defineImage({
     minisign(),
     rcodesign(),
     vulkanSdk(),
-    lexd(),
+    apertium(),
     gitLfsInit(),
     knownHosts(),
     mkdir({
