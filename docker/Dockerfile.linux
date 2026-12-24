@@ -82,6 +82,11 @@ RUN apt-get update && \
     libxml2-utils \
     perl \
     xz-utils \
+    apertium-dev \
+    apertium-lex-tools-dev \
+    hfst-ospell-dev \
+    libhfst-dev \
+    lttoolbox-dev \
     clang-23 \
     clang-format-23 \
     clang-tidy-23 \

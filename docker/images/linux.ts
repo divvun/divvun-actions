@@ -81,6 +81,18 @@ const GIELLA_PACKAGES = [
   "xz-utils",
 ]
 
+/**
+ * What the lang-*-x-ext-apertium repositories build their Apertium language
+ * data with, whose configure asks pkg-config for each.
+ */
+const APERTIUM_PACKAGES = [
+  "apertium-dev",
+  "apertium-lex-tools-dev",
+  "hfst-ospell-dev",
+  "libhfst-dev",
+  "lttoolbox-dev",
+]
+
 const TAURI_GTK_PACKAGES = [
   "libwebkit2gtk-4.1-dev",
   "libgtk-3-dev",
@@ -143,6 +155,7 @@ export default defineImage({
     "unzip",
     "zip",
     ...GIELLA_PACKAGES,
+    ...APERTIUM_PACKAGES,
     ...CLANG_PACKAGES,
     ...TAURI_GTK_PACKAGES,
   ],
