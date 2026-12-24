@@ -4,6 +4,12 @@ export const versions = {
   minisign: "0.12",
   just: "1.60.0",
   deno: "2.9.10",
+  // The checksum is bun-linux-x64-baseline.zip's, from the release's
+  // SHASUMS256.txt: change the two together.
+  bun: {
+    version: "1.5.0",
+    sha256: "95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d",
+  },
   b3sum: "1.8.9",
   awsCli: "2.44.8",
   // The Linux image's, from NodeSource. The Windows image's is below.

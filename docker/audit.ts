@@ -76,6 +76,13 @@ const checks: Check[] = [
     repo: "denoland/deno",
   },
   {
+    label: "bun",
+    pinned: versions.bun.version,
+    repo: "oven-sh/bun",
+    // release tags look like `bun-v1.5.0`
+    tagToVersion: (t) => t.replace(/^bun-v/, ""),
+  },
+  {
     label: "b3sum",
     pinned: versions.b3sum,
     repo: "BLAKE3-team/BLAKE3",

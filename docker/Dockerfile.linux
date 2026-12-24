@@ -245,6 +245,14 @@ RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
 # deno@2.9.10
 RUN curl -fsSL https://deno.land/install.sh | bash -s -- -y v2.9.10
 
+# bun@1.5.0
+RUN curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64-baseline.zip" -o /tmp/bun.zip && \
+    echo "95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d  /tmp/bun.zip" | sha256sum -c - && \
+    unzip -q /tmp/bun.zip -d /tmp && \
+    install -m 755 /tmp/bun-linux-x64-baseline/bun /usr/local/bin/bun && \
+    rm -r /tmp/bun.zip /tmp/bun-linux-x64-baseline && \
+    bun --version
+
 # libtorch@2.14.1 (cpu)
 RUN curl -fsSL https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-2.14.1%2Bcpu.zip -o libtorch.zip && \
     unzip libtorch.zip && \
