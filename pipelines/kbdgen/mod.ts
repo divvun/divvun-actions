@@ -2,6 +2,7 @@ import { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
 import * as target from "~/target.ts"
 import * as builder from "~/builder.ts"
 import { downloadBinaryCmd } from "~/util/artifact_download.ts"
+import { linuxTargetEnv } from "~/util/linux_target.ts"
 import {
   isKbdgenV4Build,
   KBDGEN_WINDOWS_TARGET,
@@ -106,19 +107,16 @@ export function pipelineKbdgen() {
           ],
         }))
       } else {
-        const cargoCmd = os !== "linux" || arch === "x86_64-unknown-linux-gnu"
-          ? "cargo"
-          : "cross"
-
         steps.push(command({
           key: buildKey,
           agents: {
             queue: os,
           },
           label: "Build",
+          env: linuxTargetEnv(arch),
           command: [
-            "rustup target add wasm32-unknown-unknown",
-            `${cargoCmd} build --bin kbdgen --release --target ${arch}`,
+            `rustup target add wasm32-unknown-unknown ${arch}`,
+            `cargo build --bin kbdgen --release --target ${arch}`,
             upload,
           ],
           plugins: os === "linux"

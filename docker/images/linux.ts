@@ -201,13 +201,6 @@ export default defineImage({
         "i686-pc-windows-msvc",
         "aarch64-pc-windows-msvc",
       ],
-      gitInstalls: [
-        {
-          name: "cross",
-          url: "https://github.com/cross-rs/cross",
-          rev: versions.cross,
-        },
-      ],
       binstall: [
         { name: "just", version: versions.just },
         { name: "cargo-ndk", version: versions.cargoNdk },

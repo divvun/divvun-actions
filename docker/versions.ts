@@ -34,7 +34,6 @@ export const versions = {
   cargoBinstall: "1.31.0",
   cargoNdk: "4.1.2",
   cargoXwin: "0.25.0",
-  cross: "17db83221de3a263e30ffadd82f8f87ba80fd25b",
   vcpkg: "2026.07.29",
   chocolatey: "2.8.0",
   nodeChocoVersion: "24.21.0",

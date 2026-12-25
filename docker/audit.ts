@@ -149,18 +149,6 @@ const checks: Check[] = [
     repo: "rust-cross/cargo-xwin",
   },
   {
-    label: "cross",
-    pinned: versions.cross,
-    repo: "cross-rs/cross",
-    // The image has a commit of its main branch, which is far ahead of its
-    // newest release.
-    latest: () =>
-      fetchText(
-        "https://api.github.com/repos/cross-rs/cross/commits/HEAD",
-        githubHeaders("application/vnd.github.sha"),
-      ),
-  },
-  {
     label: "cmake (windows)",
     pinned: versions.cmake,
     repo: "Kitware/CMake",

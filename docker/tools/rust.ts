@@ -13,8 +13,6 @@ export type RustOpts = {
   targets?: string[]
   /** Extra cargo-binstall packages to install (e.g. "just", "cargo-ndk"). */
   binstall?: Array<{ name: string; version: string }>
-  /** Extra `cargo install` git sources (e.g. cross), each at a commit. */
-  gitInstalls?: Array<{ name: string; url: string; rev: string }>
 }
 
 export function rust(opts: RustOpts = {}): Tool {
@@ -48,20 +46,12 @@ export function rust(opts: RustOpts = {}): Tool {
         `ENV PATH="/root/.cargo/bin:${"${PATH}"}"`,
       ]
 
-      if (opts.gitInstalls?.length || opts.binstall?.length) {
-        const lines: string[] = []
-        for (const g of opts.gitInstalls ?? []) {
-          lines.push(
-            `~/.cargo/bin/cargo install ${g.name} --git ${g.url} --rev ${g.rev} --locked`,
-          )
-        }
-        if (opts.binstall?.length) {
-          lines.push(
-            `curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | BINSTALL_VERSION=${versions.cargoBinstall} bash`,
-          )
-          for (const { name, version } of opts.binstall) {
-            lines.push(`~/.cargo/bin/cargo binstall -y ${name}@${version}`)
-          }
+      if (opts.binstall?.length) {
+        const lines = [
+          `curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | BINSTALL_VERSION=${versions.cargoBinstall} bash`,
+        ]
+        for (const { name, version } of opts.binstall) {
+          lines.push(`~/.cargo/bin/cargo binstall -y ${name}@${version}`)
         }
         out.push("")
         out.push(`# rust extras`)

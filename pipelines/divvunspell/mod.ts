@@ -7,6 +7,7 @@ import logger from "../../util/log.ts"
 import { Tar, versionAsDev, Zip } from "../../util/shared.ts"
 import { makeTempDir } from "../../util/temp.ts"
 import { downloadBinaryCmd } from "~/util/artifact_download.ts"
+import { linuxTargetEnv } from "~/util/linux_target.ts"
 import {
   packageReleaseOf,
   publishToNpm,
@@ -63,68 +64,11 @@ const libPlatforms = {
   windows: ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"],
 }
 
-function buildLib(arch: string): { cmd: string; args: string[] } {
-  if (arch.includes("android")) {
-    return {
-      cmd: "cargo",
-      args: [
-        "ndk",
-        "--target",
-        arch,
-        "build",
-        "-p",
-        "divvun-fst-ffi",
-        "--lib",
-        "--release",
-        "-v",
-      ],
-    }
-  }
-
-  if (arch === "aarch64-unknown-linux-gnu") {
-    return {
-      cmd: "cross",
-      args: [
-        "build",
-        "-p",
-        "divvun-fst-ffi",
-        "--lib",
-        "--release",
-        "--target",
-        arch,
-      ],
-    }
-  }
-
-  return {
-    cmd: "cargo",
-    args: [
-      "build",
-      "--lib",
-      "-p",
-      "divvun-fst-ffi",
-      "--release",
-      "--target",
-      arch,
-    ],
-  }
-}
-
-function buildBin(arch: string): { cmd: string; args: string[] } {
-  const args = [
-    "build",
-    "-p",
-    "divvunspell-cli",
-    "--bin",
-    "divvunspell",
-    "--features",
-    "accuracy",
-    "--release",
-    "--target",
-    arch,
-  ]
-  const cmd = arch === "aarch64-unknown-linux-gnu" ? "cross" : "cargo"
-  return { cmd, args }
+function buildLib(arch: string): string {
+  const cargo = arch.includes("android")
+    ? `cargo ndk --target ${arch} build -v`
+    : `cargo build --target ${arch}`
+  return `${cargo} -p divvun-fst-ffi --lib --release`
 }
 
 function command(input: CommandStep): CommandStep {
@@ -229,7 +173,6 @@ export function pipelineDivvunspell() {
 
     for (const [os, archs] of Object.entries(binPlatforms)) {
       for (const arch of archs) {
-        const { cmd, args } = buildBin(arch)
         const buildKey = `build-bin-${os}-${arch}`
         const isWindows = os === "windows"
         const ext = isWindows ? ".exe" : ""
@@ -241,8 +184,10 @@ export function pipelineDivvunspell() {
           key: buildKey,
           agents: { queue: os },
           label: "Build",
+          env: linuxTargetEnv(arch),
           command: [
-            `${cmd} ${args.join(" ")}`,
+            `rustup target add ${arch}`,
+            `cargo build -p divvunspell-cli --bin divvunspell --features accuracy --release --target ${arch}`,
             `buildkite-agent artifact upload ${binaryPath}`,
           ],
         }))
@@ -282,7 +227,6 @@ export function pipelineDivvunspell() {
 
     for (const [os, archs] of Object.entries(libPlatforms)) {
       for (const arch of archs) {
-        const { cmd, args } = buildLib(arch)
         const buildKey = `build-lib-${arch}`
 
         if (os === "windows") {
@@ -292,7 +236,7 @@ export function pipelineDivvunspell() {
             agents: { queue: os },
             label: arch,
             command: [
-              `${cmd} ${args.join(" ")}`,
+              buildLib(arch),
               `mv target/${arch}/release/divvun_fst.dll ${artifactName}`,
               `buildkite-agent artifact upload ${artifactName}`,
             ],
@@ -321,7 +265,8 @@ export function pipelineDivvunspell() {
           }
 
           const commands = [
-            `${cmd} ${args.join(" ")}`,
+            `rustup target add ${arch}`,
+            buildLib(arch),
             `mv target/${arch}/release/libdivvun_fst.${ext} ${libName}`,
             stripCmd ? `${stripCmd} ${libName}` : undefined,
             `buildkite-agent artifact upload ${libName}`,
@@ -331,6 +276,7 @@ export function pipelineDivvunspell() {
             key: buildKey,
             agents: { queue: os },
             label: arch,
+            env: linuxTargetEnv(arch),
             command: commands,
           }))
 
