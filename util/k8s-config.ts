@@ -1,11 +1,8 @@
 import YAML from "yaml"
-import * as builder from "~/builder.ts"
 import logger from "~/util/log.ts"
-import { makeTempDir } from "~/util/temp.ts"
+import { pushChange } from "~/util/push_change.ts"
 
 const K8S_CONFIG_REPO = "git@github.com:divvun/k8s-config.git"
-const COMMIT_AUTHOR_NAME = "divvun-actions"
-const COMMIT_AUTHOR_EMAIL = "divvun-actions@users.noreply.github.com"
 
 export type BumpKustomizeImageTagOptions = {
   /** Full image name without tag, e.g. "ghcr.io/divvun/borealium". */
@@ -77,65 +74,18 @@ type UpdateK8sConfigFileOptions = {
   update: (source: string) => string | Promise<string>
 }
 
-/** How many times a push may lose to somebody else's before the job fails. */
-const PUSH_ATTEMPTS = 5
-
 async function updateK8sConfigFile(
   opts: UpdateK8sConfigFileOptions,
 ): Promise<void> {
-  // A push is refused when another build or a person pushed since the clone,
-  // so each attempt makes the change to a fresh one.
-  for (let attempt = 1;; attempt++) {
-    const refused = await tryUpdateK8sConfigFile(opts)
-    if (refused == null) return
-    if (attempt === PUSH_ATTEMPTS) {
-      throw new Error(`Could not push to k8s-config: ${refused}`)
-    }
-    logger.warning(`k8s-config refused the push, trying again: ${refused}`)
-  }
-}
-
-/** Null once the change is pushed or not needed, else why git refused it. */
-async function tryUpdateK8sConfigFile(
-  opts: UpdateK8sConfigFileOptions,
-): Promise<string | null> {
-  await using tempDir = await makeTempDir({ prefix: "k8s-config-bump-" })
-
-  const git = (args: string[], cwd: string) =>
-    builder.exec("git", args, { cwd })
-
-  await git(
-    ["clone", "--depth", "1", K8S_CONFIG_REPO, "k8s-config"],
-    tempDir.path,
-  )
-
-  const repoDir = `${tempDir.path}/k8s-config`
-  const manifestPath = `${repoDir}/${opts.path}`
-  const source = await Deno.readTextFile(manifestPath)
-  await Deno.writeTextFile(manifestPath, await opts.update(source))
-
-  const diff = await builder.output("git", [
-    "diff",
-    "--quiet",
-    "--",
-    opts.path,
-  ], { cwd: repoDir })
-  if (diff.status.code === 0) {
-    logger.info(`No k8s-config changes needed for ${opts.path}`)
-    return null
-  }
-  if (diff.status.code !== 1) {
-    throw new Error(`git diff --quiet failed: ${diff.stderr}`)
-  }
-
-  await git(["config", "user.name", COMMIT_AUTHOR_NAME], repoDir)
-  await git(["config", "user.email", COMMIT_AUTHOR_EMAIL], repoDir)
-  await git(["add", opts.path], repoDir)
-  await git(["commit", "-m", opts.commitMessage], repoDir)
-  const push = await builder.output("git", ["push", "origin", "HEAD"], {
-    cwd: repoDir,
+  const commit = await pushChange(K8S_CONFIG_REPO, async (clone) => {
+    const file = `${clone}/${opts.path}`
+    const source = await Deno.readTextFile(file)
+    await Deno.writeTextFile(file, await opts.update(source))
+    return { paths: [opts.path], message: opts.commitMessage }
   })
-  return push.status.success ? null : push.stderr.trim()
+  if (commit == null) {
+    logger.info(`No k8s-config changes needed for ${opts.path}`)
+  }
 }
 
 export async function bumpKustomizeImageTag(
