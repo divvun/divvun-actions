@@ -78,6 +78,11 @@ spec:
 const DOCKER = `#!/bin/sh
 echo "$*" >> "$IMAGE_CD_TEST/docker.log"
 if [ "$1" = push ]; then
+  if [ -e "$IMAGE_CD_TEST/deny" ]; then
+    rm "$IMAGE_CD_TEST/deny"
+    echo "error from registry: denied" >&2
+    exit 1
+  fi
   echo "The push refers to repository [\${2%:*}]"
   echo "\${2##*:}: digest: ${DIGEST} size: 856"
 fi
@@ -203,6 +208,33 @@ Deno.test("the proofing worker's image is pinned by the digest its push reported
       deepEqual(await job.pushed(), [
         `Update divvun-worker-proofing image to ${TAG}, digest ${DIGEST}`,
       ])
+    },
+  )
+})
+
+Deno.test("a new image name, denied once, and a push that lost a race are tried again", async () => {
+  const { chartValuesPath } = DIVVUN_WORKER_PROOFING
+  await inJob(
+    { "Cargo.toml": cargoToml("divvun-worker-proofing") },
+    { [chartValuesPath]: digestValues(OLD_DIGEST) },
+    async (job) => {
+      const root = Deno.env.get("IMAGE_CD_TEST")!
+      await Deno.writeTextFile(path.join(root, "deny"), "")
+      await runWorkerCdDeploy(DIVVUN_WORKER_PROOFING)
+      const image = `ghcr.io/divvun/divvun-worker-proofing:${TAG}`
+      deepEqual(job.docker(), [
+        `build -t ${image} .`,
+        `push ${image}`,
+        `push ${image}`,
+      ])
+
+      // git refuses a push whose hook fails, as it does one that is behind.
+      const hook = path.join(root, "k8s-config.git", "hooks", "pre-receive")
+      await Deno.writeTextFile(hook, '#!/bin/sh\nrm "$0"\nexit 1\n')
+      await Deno.chmod(hook, 0o755)
+      await runWorkerCdBumpManifest(DIVVUN_WORKER_PROOFING)
+      equal(await job.pinned(chartValuesPath), digestValues(DIGEST))
+      equal((await job.pushed()).length, 1)
     },
   )
 })

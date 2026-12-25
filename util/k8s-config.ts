@@ -77,9 +77,28 @@ type UpdateK8sConfigFileOptions = {
   update: (source: string) => string | Promise<string>
 }
 
+/** How many times a push may lose to somebody else's before the job fails. */
+const PUSH_ATTEMPTS = 5
+
 async function updateK8sConfigFile(
   opts: UpdateK8sConfigFileOptions,
 ): Promise<void> {
+  // A push is refused when another build or a person pushed since the clone,
+  // so each attempt makes the change to a fresh one.
+  for (let attempt = 1;; attempt++) {
+    const refused = await tryUpdateK8sConfigFile(opts)
+    if (refused == null) return
+    if (attempt === PUSH_ATTEMPTS) {
+      throw new Error(`Could not push to k8s-config: ${refused}`)
+    }
+    logger.warning(`k8s-config refused the push, trying again: ${refused}`)
+  }
+}
+
+/** Null once the change is pushed or not needed, else why git refused it. */
+async function tryUpdateK8sConfigFile(
+  opts: UpdateK8sConfigFileOptions,
+): Promise<string | null> {
   await using tempDir = await makeTempDir({ prefix: "k8s-config-bump-" })
 
   const git = (args: string[], cwd: string) =>
@@ -103,7 +122,7 @@ async function updateK8sConfigFile(
   ], { cwd: repoDir })
   if (diff.status.code === 0) {
     logger.info(`No k8s-config changes needed for ${opts.path}`)
-    return
+    return null
   }
   if (diff.status.code !== 1) {
     throw new Error(`git diff --quiet failed: ${diff.stderr}`)
@@ -113,7 +132,10 @@ async function updateK8sConfigFile(
   await git(["config", "user.email", COMMIT_AUTHOR_EMAIL], repoDir)
   await git(["add", opts.path], repoDir)
   await git(["commit", "-m", opts.commitMessage], repoDir)
-  await git(["push", "origin", "HEAD"], repoDir)
+  const push = await builder.output("git", ["push", "origin", "HEAD"], {
+    cwd: repoDir,
+  })
+  return push.status.success ? null : push.stderr.trim()
 }
 
 export async function bumpKustomizeImageTag(

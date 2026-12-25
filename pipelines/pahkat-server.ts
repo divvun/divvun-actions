@@ -121,9 +121,17 @@ export function pushedDigest(pushOutput: string, tag: string): string {
   return [...digests][0]
 }
 
-/** Push `image`, a full name with its tag, and return the digest it got. */
+/**
+ * Push `image`, a full name with its tag, and return the digest it got.
+ * ghcr.io answers the first push of a name it does not know with "denied",
+ * though that push creates it, so a denied one is tried once more.
+ */
 export async function pushImage(image: string): Promise<string> {
-  const push = await builder.output("docker", ["push", image])
+  let push = await builder.output("docker", ["push", image])
+  if (!push.status.success && /\bdenied\b/.test(push.stderr)) {
+    logger.warning(`The registry denied ${image}, trying once more`)
+    push = await builder.output("docker", ["push", image])
+  }
   logger.info(push.stdout)
   if (!push.status.success) {
     throw new Error(
