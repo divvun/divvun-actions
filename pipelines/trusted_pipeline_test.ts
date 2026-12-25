@@ -3,7 +3,7 @@ import type { Step } from "~/builder/pipeline.ts"
 import { commandRequiresTrustedContext } from "~/util/privileged_action.ts"
 
 Deno.env.set("BUILDKITE", "true")
-Deno.env.set("BUILDKITE_REPO", "git@github.com:divvun/box.git")
+Deno.env.set("BUILDKITE_REPO", "git@github.com:bbqsrc/box.git")
 Deno.env.delete("BUILDKITE_PLUGINS")
 
 const builder = await import("~/builder.ts")
@@ -19,7 +19,7 @@ function commands(steps: Step[]): string[] {
 
 Deno.test("main pull requests never generate sign, publish, or deploy commands", async () => {
   builder.env.repoName = "box"
-  builder.env.repoPath = "divvun/box"
+  builder.env.repoPath = "bbqsrc/box"
   builder.env.branch = "main"
   builder.env.tag = undefined
   builder.env.pullRequest = "42"
@@ -33,7 +33,7 @@ Deno.test("main pull requests never generate sign, publish, or deploy commands",
 
 Deno.test("trusted release builds retain signing and publication", async () => {
   builder.env.repoName = "box"
-  builder.env.repoPath = "divvun/box"
+  builder.env.repoPath = "bbqsrc/box"
   builder.env.branch = "main"
   builder.env.tag = "v1.2.3"
   builder.env.pullRequest = "false"
@@ -70,7 +70,7 @@ Deno.test("mobile pull requests skip credential-dependent packaging", async () =
 
 Deno.test("pull requests cannot fetch secrets or invoke privileged commands directly", async () => {
   builder.env.repoName = "box"
-  builder.env.repoPath = "divvun/box"
+  builder.env.repoPath = "bbqsrc/box"
   builder.env.branch = "main"
   builder.env.tag = undefined
   builder.env.pullRequest = "42"

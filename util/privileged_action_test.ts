@@ -13,7 +13,7 @@ const env = {
   tag: undefined,
   pullRequest: "42",
   repoHost: "github.com",
-  repoPath: "divvun/box",
+  repoPath: "bbqsrc/box",
 } satisfies Pick<
   Env,
   "branch" | "tag" | "pullRequest" | "repoHost" | "repoPath"

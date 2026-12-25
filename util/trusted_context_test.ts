@@ -85,7 +85,7 @@ Deno.test("trusted context accepts only protected branches and strict release ta
   )
   equal(isTrustedReleaseContext(environment({ repoPath: "example" })), false)
   equal(isTrustedReleaseContext(environment()), false)
-  ok(isTrustedReleaseContext(environment({ repoPath: "divvun/box" })))
+  ok(isTrustedReleaseContext(environment({ repoPath: "bbqsrc/box" })))
   ok(isTrustedReleaseContext(environment({ repoPath: "divvun/pahkat-next" })))
   ok(isTrustedReleaseContext(environment({ repoPath: "necessary-nu/frakt" })))
   equal(
@@ -114,7 +114,7 @@ Deno.test("trusted context accepts only protected branches and strict release ta
   )
   equal(
     isTrustedReleaseContext(
-      environment({ branch: "v4", repoPath: "divvun/box" }),
+      environment({ branch: "v4", repoPath: "bbqsrc/box" }),
     ),
     false,
   )

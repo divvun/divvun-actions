@@ -37,7 +37,6 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
   "gut",
   "divvun-worker-tts",
   "divvun-speech-py",
-  "box",
   "divvun-wind",
   "outto",
   "rsigncode",
@@ -64,6 +63,7 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
 
 function isTrustedRepository(owner: string, repoName: string): boolean {
   if (owner === "divvun") return DIVVUN_RELEASE_REPOSITORIES.has(repoName)
+  if (owner === "bbqsrc") return repoName === "box"
   if (owner === "subethaedit") return repoName === "subethaedit"
   if (owner === "necessary-nu") return repoName === "frakt"
   if (owner === "borealium") return repoName === "borealium.org"
