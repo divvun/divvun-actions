@@ -27,7 +27,7 @@ POLICIES=(ci-builder pahkat-publish-ci)
 PIPELINES=(
   'lang-*' 'dict-*' 'keyboard-*' 'shared-*' 'template-*'
   apertium-build blobby borealium-dot-org cg3-rs divvun-actions divvun-dev-keyboard divvun-keyboard
-  divvun-runtime divvun-speech-py divvun-statsd divvun-wind
+  divvun-runtime divvun-speech-py divvun-statsd divvun-tts-engine divvun-wind
   divvun-worker-grammar divvun-worker-proofing divvun-worker-speller
   divvun-worker-tts divvunspell divvunspell-libreoffice
   drb-kicker foma-rs frakt giella-core gut hfst-rs kbdgen kbdi

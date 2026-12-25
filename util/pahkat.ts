@@ -44,8 +44,9 @@ export type PahkatPublisher =
  * too. A CLI fetched from the server runs only once both halves of its
  * release signature verify against it.
  */
-const PAHKAT_CI_KEY = "RWSx3gEFCowoe0vISzJJ0bEMc+4eQJuYzv02FWCzHtimyiMkJHdDeIwJ"
-const PAHKAT_CI_ML_DSA_KEY =
+export const PAHKAT_CI_KEY =
+  "RWSx3gEFCowoe0vISzJJ0bEMc+4eQJuYzv02FWCzHtimyiMkJHdDeIwJ"
+export const PAHKAT_CI_ML_DSA_KEY =
   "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"
 
 let fetched: Promise<string> | undefined
@@ -83,6 +84,44 @@ export async function latestDevRelease(
   const [version, file] = link.pathname.split("/").slice(-2)
     .map(decodeURIComponent)
   return { link, version, file }
+}
+
+/**
+ * The version of the newest release that the server offers on the dev channel
+ * of each of `packages`, ids without their repository, that has one. It is one
+ * request however many they are, and a package the server lacks is no 404,
+ * of which it bans a network that gets a few in a row.
+ */
+export async function latestDevVersions(
+  packages: string[],
+): Promise<Map<string, string>> {
+  const url = new URL("graphql", PAHKAT_SERVER)
+  const fields = packages.map((id, i) =>
+    `p${i}: packageByKey(repository: ${JSON.stringify(PAHKAT_REPOSITORY)}, ` +
+    `key: ${JSON.stringify(id)}) { latest(channel: DEV) { version } }`
+  )
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: `{ ${fields.join(" ")} }` }),
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new Error(`${url} answered ${response.status}`)
+  }
+  const { data, errors } = await response.json() as {
+    data: Record<string, { latest: { version: string } | null } | null> | null
+    errors?: { message: string }[]
+  }
+  if (data == null || errors != null) {
+    throw new Error(
+      `${url} answered ${errors?.map((e) => e.message).join("; ")}`,
+    )
+  }
+  return new Map(packages.flatMap((id, i) => {
+    const version = data[`p${i}`]?.latest?.version
+    return version == null ? [] : [[id, version]]
+  }))
 }
 
 /**
@@ -320,14 +359,24 @@ export async function downloadArtifacts(
 }
 
 /**
- * The repository's licence, as an SPDX expression, and its file at the commit
- * being built: `stated`, where the repository says it itself, and otherwise
- * the one GitHub recognises. `stateIn` says where it could, for the error.
+ * A repository's licence, as an SPDX expression, and its file at `commit`:
+ * `stated`, where the repository says it itself, and otherwise the one GitHub
+ * recognises. `stateIn` says where it could, for the error. The repository is
+ * this build's, at the commit being built, unless another is given.
  */
 export async function repositoryLicense(
-  { stated, stateIn }: { stated?: string; stateIn?: string } = {},
+  {
+    stated,
+    stateIn,
+    repo = builder.env.repoPath,
+    commit = builder.env.commit,
+  }: {
+    stated?: string
+    stateIn?: string
+    repo?: string
+    commit?: string
+  } = {},
 ): Promise<Pick<Metadata, "license" | "licenseUrl">> {
-  const repo = builder.env.repoPath
   const { code, stdout, stderr } = await ghWithRetry(
     ["api", `repos/${repo}/license`],
     { capture: true },
@@ -358,7 +407,7 @@ export async function repositoryLicense(
   const file = answer.path.split("/").map(encodeURIComponent).join("/")
   return {
     license,
-    licenseUrl: `https://github.com/${repo}/blob/${builder.env.commit}/${file}`,
+    licenseUrl: `https://github.com/${repo}/blob/${commit}/${file}`,
   }
 }
 

@@ -33,6 +33,7 @@ const DIVVUN_RELEASE_REPOSITORIES = new Set([
   "kbdgen",
   "kbdi",
   "divvun-runtime",
+  "divvun-tts-engine",
   "gut",
   "divvun-worker-tts",
   "divvun-speech-py",

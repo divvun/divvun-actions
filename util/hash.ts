@@ -12,13 +12,24 @@ function toHex(bytes: Uint8Array): string {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
-export async function blake3Hash(filePath: string): Promise<string> {
+async function hashFile(
+  algorithm: "BLAKE3" | "SHA-256",
+  filePath: string,
+): Promise<string> {
   const file = await Deno.open(filePath, { read: true })
   const hashBuffer = await crypto.subtle.digest(
-    "BLAKE3",
+    algorithm,
     file.readable as unknown as AsyncIterable<BufferSource>,
   )
   return toHex(new Uint8Array(hashBuffer))
+}
+
+export function blake3Hash(filePath: string): Promise<string> {
+  return hashFile("BLAKE3", filePath)
+}
+
+export function sha256Hash(filePath: string): Promise<string> {
+  return hashFile("SHA-256", filePath)
 }
 
 /**
@@ -291,6 +302,46 @@ export async function verifyHybridSignature(
 }
 
 /**
+ * Read a release's BLAKE3SUMS once both halves of the signature over it
+ * verify against the CI pair (`key`, `mlDsaKey`): the hash of each file it
+ * lists, and the fields of its trusted comment, which say what release it was
+ * signed for. `what` names the release in an error.
+ */
+export async function signedChecksums(
+  { sums, signature, what, key, mlDsaKey }: {
+    sums: string
+    signature: string
+    what: string
+    key: string
+    mlDsaKey: string
+  },
+): Promise<{ hashes: Map<string, string>; release: Map<string, string> }> {
+  const document = await Deno.readFile(sums)
+  let comment: string
+  try {
+    comment = await verifyHybridSignature({
+      label: "pahkat attestation v1",
+      document,
+      signature: await Deno.readTextFile(signature),
+      minisignKey: key,
+      mlDsaKey,
+    })
+  } catch (e) {
+    throw new Error(
+      `The signature over ${what}'s BLAKE3SUMS does not verify against the CI key: ${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    )
+  }
+  const hashes = new Map<string, string>()
+  for (const line of new TextDecoder().decode(document).split("\n")) {
+    const [, hash, file] = /^([0-9a-f]{64}) {2}(.+)$/.exec(line) ?? []
+    if (file != null) hashes.set(file, hash)
+  }
+  return { hashes, release: commentFields(comment) }
+}
+
+/**
  * Check a release fetched from the server before anything in it runs: both
  * halves of the signature over its BLAKE3SUMS verify against the CI pair
  * (`key`, `mlDsaKey`), its trusted comment names `name` at `version`, and
@@ -308,37 +359,21 @@ export async function checkRelease(
     mlDsaKey: string
   },
 ): Promise<void> {
-  const sumsBytes = await Deno.readFile(sums)
-  const signatureText = await Deno.readTextFile(signature)
-  let rawComment: string
-  try {
-    rawComment = await verifyHybridSignature({
-      label: "pahkat attestation v1",
-      document: sumsBytes,
-      signature: signatureText,
-      minisignKey: key,
-      mlDsaKey,
-    })
-  } catch (e) {
-    throw new Error(
-      `The signature over ${name} ${version}'s BLAKE3SUMS does not verify against the CI key: ${
-        e instanceof Error ? e.message : String(e)
-      }`,
-    )
-  }
-  const comment = commentFields(rawComment)
-  if (comment.get("package") !== name || comment.get("version") !== version) {
+  const { hashes, release } = await signedChecksums({
+    sums,
+    signature,
+    what: `${name} ${version}`,
+    key,
+    mlDsaKey,
+  })
+  if (release.get("package") !== name || release.get("version") !== version) {
     throw new Error(
       `${name} ${version}'s BLAKE3SUMS is signed for ${
-        comment.get("package")
-      } ${comment.get("version")}`,
+        release.get("package")
+      } ${release.get("version")}`,
     )
   }
-  const listed = new TextDecoder().decode(sumsBytes).split("\n")
-    .map((line) => /^([0-9a-f]{64}) {2}(.+)$/.exec(line))
-    .find((line) => line?.[2] === file)?.[1]
-  const hash = await blake3Hash(saved)
-  if (listed == null || hash !== listed) {
+  if (await blake3Hash(saved) !== hashes.get(file)) {
     throw new Error(
       `${file} of ${name} ${version} is not the file its BLAKE3SUMS lists`,
     )

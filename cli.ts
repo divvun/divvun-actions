@@ -224,6 +224,12 @@ import {
   runPdfStringsPublish,
 } from "./pipelines/pdf-strings/mod.ts"
 import {
+  pipelineTtsEngine,
+  runTtsEngineInstallers,
+  runTtsEnginePlan,
+  runTtsEnginePublish,
+} from "./pipelines/tts-engine.ts"
+import {
   pipelineSubethaedit,
   runSubethaeditBuildMacOS,
   runSubethaeditPublish,
@@ -467,6 +473,9 @@ const applicationActions: ActionParser[] = [
   action("windivvun-installer", runWindivvunInstaller),
   action("windivvun-publish", runWindivvunPublish),
   action("windivvun-pahkat-publish", runWindivvunPahkatPublish),
+  action("tts-engine-plan", runTtsEnginePlan),
+  action("tts-engine-installers", runTtsEngineInstallers),
+  action("tts-engine-publish", runTtsEnginePublish),
   action("macdivvun-installer", () => runMacdivvunInstaller()),
   action("macdivvun-publish", runMacdivvunPublish),
   action("macdivvun-pahkat-publish", runMacdivvunPahkatPublish),
@@ -657,6 +666,7 @@ const REPOSITORY_PIPELINES = new Map<string, PipelineFactory>([
   ["kbdi", pipelineKbdi],
   ["divvun-runtime", pipelineDivvunRuntime],
   ["gut", pipelineGut],
+  ["divvun-tts-engine", pipelineTtsEngine],
   ["divvun-worker-tts", pipelineDivvunWorkerTts],
   ["divvun-speech-py", pipelineDivvunSpeechPy],
   ["box", pipelineBox],

@@ -8,7 +8,7 @@ Deno.env.set("BUILDKITE_BRANCH", "main")
 Deno.env.delete("BUILDKITE_PLUGINS")
 
 const builder = await import("~/builder.ts")
-const { repositoryLicense, waitUntilServing } = await import(
+const { latestDevVersions, repositoryLicense, waitUntilServing } = await import(
   "~/util/pahkat.ts"
 )
 const { pipelinePahkatServer } = await import("~/pipelines/pahkat-server.ts")
@@ -105,6 +105,12 @@ Deno.test({
         licenseUrl,
       })
 
+      const repo = "giellalt/lang-sma"
+      deepEqual(await repositoryLicense({ repo, commit: OLDER }), {
+        license: "GPL-3.0",
+        licenseUrl: `https://github.com/${repo}/blob/${OLDER}/LICENSE`,
+      })
+
       await github(knows("NOASSERTION"))
       deepEqual(
         await repositoryLicense({ stated: "AGPL-3.0-or-later", stateIn }),
@@ -132,4 +138,34 @@ Deno.test({
       Deno.env.set("PATH", oldPath)
     }
   },
+})
+
+Deno.test("the newest versions are asked for at once, and none is no error", async () => {
+  const { fetch } = globalThis
+  const answers = [
+    Response.json({
+      data: {
+        p0: { latest: { version: "1.1.0" } },
+        // Without a release on the channel, and not there at all.
+        p1: { latest: null },
+        p2: null,
+      },
+    }),
+    Response.json({ data: null, errors: [{ message: "too much" }] }),
+    new Response("", { status: 503 }),
+  ]
+  let asked = 0
+  globalThis.fetch = () => Promise.resolve(answers[asked++])
+  try {
+    const packages = ["divvun-tts", "tts-text-sma", "tts-text-smj"]
+    deepEqual(
+      await latestDevVersions(packages),
+      new Map([["divvun-tts", "1.1.0"]]),
+    )
+    equal(asked, 1)
+    await rejects(latestDevVersions(packages), /graphql answered too much/)
+    await rejects(latestDevVersions(packages), /graphql answered 503/)
+  } finally {
+    globalThis.fetch = fetch
+  }
 })
