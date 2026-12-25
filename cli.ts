@@ -20,6 +20,7 @@ import {
   runMsgrammarPahkatPublish,
   runMsgrammarPublish,
 } from "~/pipelines/msgrammar.ts"
+import { runWordProfilesUpdate } from "~/pipelines/msgrammar-nightly.ts"
 import {
   runWordProfilesInstaller,
   runWordProfilesPublish,
@@ -464,6 +465,7 @@ const applicationActions: ActionParser[] = [
   action("msgrammar-installer", runMsgrammarInstaller),
   action("msgrammar-publish", runMsgrammarPublish),
   action("msgrammar-pahkat-publish", runMsgrammarPahkatPublish),
+  action("word-profiles-update", runWordProfilesUpdate),
   action("word-profiles-sign", runWordProfilesSign),
   action("word-profiles-installer", runWordProfilesInstaller),
   action("word-profiles-publish", runWordProfilesPublish),

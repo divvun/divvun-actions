@@ -140,6 +140,7 @@ const GENERATED = [
   ["msgrammar-installer"],
   ["msgrammar-publish"],
   ["msgrammar-pahkat-publish"],
+  ["word-profiles-update"],
   ["word-profiles-sign"],
   ["word-profiles-installer"],
   ["word-profiles-publish"],

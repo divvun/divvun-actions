@@ -11,6 +11,7 @@ import * as path from "@std/path"
 import * as toml from "@std/toml"
 import { makeOuttoInstaller, windowsOuttoSigning } from "~/actions/outto/lib.ts"
 import * as builder from "~/builder.ts"
+import type { CommandOptions } from "~/builder/buildkite/mod.ts"
 import type { CommandStep } from "~/builder/pipeline.ts"
 import { command, requirePublishedOutto } from "~/pipelines/system-speller.ts"
 import * as targetModule from "~/target.ts"
@@ -101,8 +102,11 @@ export async function wordProfilesSteps(after: string): Promise<CommandStep[]> {
   ]
 }
 
-/** Run the repository's own tool, which makes the file and can read it. */
-async function profileTool(...args: string[]): Promise<void> {
+/** Run the repository's own tool, which makes the profiles and their file. */
+export async function profileTool(
+  args: string[],
+  options?: CommandOptions,
+): Promise<void> {
   await builder.exec("cargo", [
     "run",
     "--release",
@@ -111,7 +115,7 @@ async function profileTool(...args: string[]): Promise<void> {
     "divvun-msproofing-profile",
     "--",
     ...args,
-  ])
+  ], options)
 }
 
 /**
@@ -123,14 +127,14 @@ export async function runWordProfilesSign() {
   const signed = path.join(dir.path, SIGNED)
   await Deno.mkdir(signed)
   const dev = await version()
-  await profileTool("bundle", signed, dev)
+  await profileTool(["bundle", signed, dev])
   await createSignedChecksums(
     [PROFILES],
     await builder.ciKey(),
     release(builder.env, { tag: TAG, version: dev }),
     signed,
   )
-  await profileTool("verify", signed)
+  await profileTool(["verify", signed])
   for (const file of FILES) {
     await builder.uploadArtifacts(`${SIGNED}/${file}`, { cwd: dir.path })
   }

@@ -17,6 +17,7 @@ function environment(overrides: Partial<Env> = {}): Env {
     buildId: undefined,
     buildNumber: undefined,
     buildTimestamp: "2026-10-31T00:00:00Z",
+    source: undefined,
     agentId: undefined,
     agentMetaData: {},
     artifactUploadDestination: undefined,

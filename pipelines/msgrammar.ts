@@ -12,6 +12,7 @@ import {
   sha256,
 } from "~/actions/msgrammar/bundle.ts"
 import type { BuildkitePipeline, CommandStep } from "~/builder/pipeline.ts"
+import { isNightly, nightlySteps } from "~/pipelines/msgrammar-nightly.ts"
 import {
   WORD_PROFILES_PACKAGE,
   WORD_PROFILES_PUBLISH,
@@ -63,6 +64,7 @@ function command(input: CommandStep): CommandStep {
 
 export async function pipelineMsgrammar(): Promise<BuildkitePipeline> {
   const mode = msgrammarReleaseMode()
+  if (mode === "dev" && isNightly()) return { steps: nightlySteps() }
   const steps: BuildkitePipeline["steps"] = [
     command({
       key: BUILD,

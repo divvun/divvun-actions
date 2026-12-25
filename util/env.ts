@@ -73,6 +73,7 @@ export const env = (prefix: string): Env => {
     branch: Deno.env.get(`${prefix}_BRANCH`),
     tag: Deno.env.get(`${prefix}_TAG`),
     message: Deno.env.get(`${prefix}_MESSAGE`),
+    source: Deno.env.get(`${prefix}_SOURCE`),
     commit: Deno.env.get(`${prefix}_COMMIT`),
     pipelineSlug: Deno.env.get(`${prefix}_PIPELINE_SLUG`),
     pipelineName: Deno.env.get(`${prefix}_PIPELINE_NAME`),
@@ -109,6 +110,8 @@ export type Env = {
   branch: string | undefined
   tag: string | undefined
   message: string | undefined
+  /** What started the build: webhook, api, ui, trigger_job or schedule. */
+  source: string | undefined
   commit: string | undefined
   pipelineSlug: string | undefined
   pipelineName: string | undefined

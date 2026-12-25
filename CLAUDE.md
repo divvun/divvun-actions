@@ -34,9 +34,10 @@ The commands that only run in a Buildkite job:
 ## Layout
 
 - `pipelines/`: one module per repository or family of repositories. Each has a `pipeline*()` function that generates its Buildkite steps, plus the `run*()` functions those steps call through `divvun-actions run`.
+  A build of msgrammar's `main` that a Buildkite schedule started (`BUILDKITE_SOURCE` is `schedule`) runs only `pipelines/msgrammar-nightly.ts`, which pushes profiles for Word's new builds to msgrammar.
 - `actions/`: the building blocks the pipelines use: bundling, installers (Inno Setup, outto), signing, deploys, Pahkat publishing. `docs/proofing.md` explains the proofing packages: their names, where their `.drb`s come from, the check each one passes, and what a failing step holds back.
 - `builder.ts` and `builder/buildkite/`: the job's environment (`builder.env`), running commands, artifacts, metadata and secrets.
-- `util/`: shared helpers.
+- `util/`: shared helpers. `push_change.ts` is how a job commits to another repository, with the SSH key the Linux agents have: divvunbot's, which needs write access there.
 - `services/`: `macos-codesign.ts` (rcodesign and notarisation) and `windows-codesign.ts`. `sync-github/` is a standalone CLI that compares GitHub repositories with their Buildkite pipelines and syncs them, and holds the Buildkite API client. Its `status --output` writes the `status.json` the cluster's configuration is generated from. `trigger-builds/` is what `divvun-actions trigger` runs.
 - `deploy/openbao.sh`: sets up OpenBao's login and roles for Buildkite jobs.
 - `docker/`: the agent images (alpine, linux, windows-vsbase, windows), generated from `docker/images/*.ts` and `docker/versions.ts`. The divvun-actions pipeline builds and pushes them.
