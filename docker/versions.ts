@@ -15,7 +15,6 @@ export const versions = {
   // The Linux image's, from NodeSource. The Windows image's is below.
   nodejs: "24.24.0",
   uv: "0.12.23",
-  box: "bfdb748010e313595d03d013b4db057788538d73",
   llvm: 23,
   // Alpine's own LLVM packages, which stop short of the Ubuntu version above.
   // The alpine image's package list (llvm22, llvm22-dev) hardcodes this too.

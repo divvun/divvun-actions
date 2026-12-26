@@ -207,11 +207,21 @@ RUN chmod +x /usr/local/bin/clang
 ENV XWIN_ARCH="x86,x86_64,aarch64"
 RUN cargo xwin cache xwin
 
-# box@bfdb748
-RUN cargo install box-cli \
-    --git https://github.com/bbqsrc/box \
-    --rev bfdb748010e313595d03d013b4db057788538d73 \
-    --locked
+# box (dev-latest @ 2026-12-26)
+RUN set -eu && \
+    echo 'box dev-latest refresh: 2026-12-26' && \
+    URL=$(curl -fsSL https://api.github.com/repos/bbqsrc/box/releases/tags/dev-latest \
+          | grep -oE '"browser_download_url"[[:space:]]*:[[:space:]]*"https://[^"]*box[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_][^"]*\.tgz"' \
+          | head -1 \
+          | sed -E 's/.*"(https:[^"]+)"$/\1/') && \
+    test -n "$URL" || { echo 'no box asset for x86_64-unknown-linux-musl on dev-latest' >&2; exit 1; } && \
+    echo "installing $URL" && \
+    mkdir -p /etc/divvun-actions && echo "box $URL" >> /etc/divvun-actions/installed-tools && \
+    curl -fsSL "$URL" -o /tmp/box.tgz && \
+    tar -xf /tmp/box.tgz -C /tmp && \
+    install -m 755 /tmp/box[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]*/box /usr/local/bin/box && \
+    rm -rf /tmp/box.tgz /tmp/box[-_]x86[-_]64[-_]unknown[-_]linux[-_]musl[-_]* && \
+    box --version
 
 # rsigncode (dev-latest @ 2026-10-07)
 RUN set -eu && \
