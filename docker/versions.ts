@@ -46,10 +46,6 @@ export const versions = {
   msys2: "2026-09-27",
   powershellCore: "7.6.6",
   gitForWindows: "2.56.0",
-  musl: {
-    x86_64: "https://musl.cc/x86_64-linux-musl-cross.tgz",
-    aarch64: "https://musl.cc/aarch64-linux-musl-cross.tgz",
-  },
   pahkatDevtoolsChannel: "nightly",
   rcodesign: "0.29.0",
 }

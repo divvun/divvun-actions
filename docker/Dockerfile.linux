@@ -149,24 +149,6 @@ RUN echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main restr
     libstdc++-14-dev-arm64-cross && \
     rm -rf /var/lib/apt/lists/* && apt-get clean
 
-# x86_64-linux-musl cross-compiler
-RUN curl -fsSL https://musl.cc/x86_64-linux-musl-cross.tgz -o x86_64-musl-cross.tgz && \
-    tar -xzf x86_64-musl-cross.tgz -C /opt && \
-    rm x86_64-musl-cross.tgz && \
-    ln -s /opt/x86_64-linux-musl-cross/bin/x86_64-linux-musl-gcc /usr/local/bin/x86_64-linux-musl-gcc && \
-    ln -s /opt/x86_64-linux-musl-cross/bin/x86_64-linux-musl-g++ /usr/local/bin/x86_64-linux-musl-g++ && \
-    ln -s /opt/x86_64-linux-musl-cross/bin/x86_64-linux-musl-ar /usr/local/bin/x86_64-linux-musl-ar && \
-    ln -s /opt/x86_64-linux-musl-cross/bin/x86_64-linux-musl-ranlib /usr/local/bin/x86_64-linux-musl-ranlib
-
-# aarch64-linux-musl cross-compiler
-RUN curl -fsSL https://musl.cc/aarch64-linux-musl-cross.tgz -o aarch64-musl-cross.tgz && \
-    tar -xzf aarch64-musl-cross.tgz -C /opt && \
-    rm aarch64-musl-cross.tgz && \
-    ln -s /opt/aarch64-linux-musl-cross/bin/aarch64-linux-musl-gcc /usr/local/bin/aarch64-linux-musl-gcc && \
-    ln -s /opt/aarch64-linux-musl-cross/bin/aarch64-linux-musl-g++ /usr/local/bin/aarch64-linux-musl-g++ && \
-    ln -s /opt/aarch64-linux-musl-cross/bin/aarch64-linux-musl-ar /usr/local/bin/aarch64-linux-musl-ar && \
-    ln -s /opt/aarch64-linux-musl-cross/bin/aarch64-linux-musl-ranlib /usr/local/bin/aarch64-linux-musl-ranlib
-
 # uv 0.12.23
 RUN curl -LsSf https://astral.sh/uv/0.12.23/install.sh | sh
 
