@@ -72,6 +72,13 @@ export async function pipelineMsgrammar(): Promise<BuildkitePipeline> {
       agents: { queue: "windows" },
       command: "pwsh -NoProfile -File scripts/buildkite.ps1",
       timeout_in_minutes: 45,
+      // Two Windows containers share one host, and Cargo spawns a job per core
+      // in each; running two builds at once exhausts memory.
+      concurrency: 1,
+      concurrency_group: "divvun-msproofing/windows-build",
+      env: {
+        CARGO_BUILD_JOBS: "4",
+      },
     }),
     command({
       key: PACKAGE,

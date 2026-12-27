@@ -99,6 +99,9 @@ Deno.test("msgrammar packages after checks and publishes only trusted main/versi
       `ssh://git@github.com/divvun/divvun-actions.git#${target.gitHash}`,
     ])
     strictEqual(step.timeout_in_minutes, 45)
+    strictEqual(step.concurrency, 1)
+    strictEqual(step.concurrency_group, "divvun-msproofing/windows-build")
+    deepStrictEqual(step.env, { CARGO_BUILD_JOBS: "4" })
     ok(!step.soft_fail)
     ok(!step.allow_dependency_failure)
     ok(!step.skip)
