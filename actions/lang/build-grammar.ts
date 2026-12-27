@@ -176,7 +176,7 @@ export default async function langGrammarBuild(
   )
 
   // For the grammar-test step, which tests this tree as built. This also
-  // uploads the .drb and .zcheck, for the proofing and teaksta steps.
+  // uploads the .drb (for proofing and teaksta) and .zcheck.
   await uploadWorkspaceSnapshot("grammar")
 
   logger.info("Grammar checker build complete")

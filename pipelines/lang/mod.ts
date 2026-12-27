@@ -92,7 +92,7 @@ export type BuildProps = {
   /**
    * Build the teaksta (Konteaksta) divvun-runtime bundle from
    * `tools/teaksta/`. Implies `grammar-checkers`: the bundle's tokeniser,
-   * whitespace analyser and mwe-dis come out of the grammar checker's .zcheck.
+   * whitespace analyser and mwe-dis come out of the grammar checker's .drb.
    */
   "teaksta-bundle": boolean
   "hyperminimalisation": boolean
@@ -1319,7 +1319,7 @@ export async function pipelineLang() {
     label: "Build Teaksta Bundle",
     command: "divvun-actions run lang-teaksta-bundle-build",
     // The tokeniser, whitespace analyser and mwe-dis come out of the grammar
-    // checker's .zcheck; see actions/lang/build-teaksta-bundle.ts.
+    // checker's .drb; see actions/lang/build-teaksta-bundle.ts.
     depends_on: "grammar-build",
     agents: {
       queue: "linux",

@@ -22,14 +22,16 @@ import {
  *
  * What the script needs, and where each piece comes from:
  *
- * - `ZCHECK_DIR` — the tokeniser (`tokeniser-gramcheck-gt-desc.pmhfst`), the
- *   whitespace analyser (`analyser-gt-whitespace.hfst`) and the MWE
- *   disambiguator (`mwe-dis.bin`). Locally the script reads these out of an
- *   unpacked grammar-checker bundle, because building the pmhfst needs the
- *   full hfst toolchain. On CI the grammar-build step has already produced
- *   exactly that bundle and uploaded it (`build/tools/grammarcheckers/*.zcheck`
- *   — a flat zip), so this action downloads it and unpacks it rather than
- *   repeating a whole giella build. That is why the pipeline step depends on
+ * - `GRAMMAR_DIR` (also passed as `ZCHECK_DIR` for backwards compatibility) —
+ *   the tokeniser (`tokeniser-gramcheck-gt-desc.pmhfst`), the whitespace
+ *   analyser (`analyser-gt-whitespace.hfst`) and the MWE disambiguator
+ *   (`mwe-dis.bin`). Locally the script reads these out of an unpacked
+ *   grammar-checker bundle, because building the pmhfst needs the full hfst
+ *   toolchain. On CI the grammar-build step has already produced the `.drb`
+ *   bundle (`build/tools/grammarcheckers/*.drb`, a Box archive whose FSTs are
+ *   already DHFST-packed) and uploaded it, so this action downloads it and
+ *   extracts those three files with `box extract` rather than repeating a
+ *   whole giella build. That is why the pipeline step depends on
  *   `grammar-build`.
  * - `$LANG_SME/src/cg3` and `$SHARED_SMI/src/cg3` — the CG grammar sources the
  *   script flattens (CG-3 `INCLUDE` is textual inclusion, and the runtime
@@ -40,24 +42,15 @@ import {
  *
  * With `assets/` assembled, `divvun-runtime bundle` packages it against
  * `pipeline.ts` into `bundle.drb`.
- *
- * NOTE ON THE divvun-runtime PIN: the agent image installs divvun-runtime at
- * the version pinned in docker/versions.ts (`divvunRuntime`). The pin at time
- * of writing is 0.3.1, which does carry everything `tools/teaksta/pipeline.ts`
- * uses — `bundle -a/-p`, the `.divvun-rt` binding sync, and the `hfst.tokenize`
- * / `divvun.blanktag` / `cg3.vislcg3` / `cg3.mwesplit` / `cg3.sentences`
- * modules. If a future pipeline.ts reaches for something newer, this step is
- * where it will fail, and the fix is to bump `versions.divvunRuntime` and
- * rebuild the images — not to work around it here.
  */
 
 const TEAKSTA_DIR = "tools/teaksta"
 const ASSEMBLE_SCRIPT = "assemble-assets.sh"
 const BUNDLE_FILE = "bundle.drb"
-const ZCHECK_GLOB = "build/tools/grammarcheckers/*.zcheck"
+const GRAMMAR_DRB_GLOB = "build/tools/grammarcheckers/*.drb"
 
-/** The three model files the assemble script copies out of `ZCHECK_DIR`. */
-const REQUIRED_ZCHECK_FILES = [
+/** The three model files the assemble script copies out of the grammar bundle. */
+const REQUIRED_GRAMMAR_FILES = [
   "tokeniser-gramcheck-gt-desc.pmhfst",
   "analyser-gt-whitespace.hfst",
   "mwe-dis.bin",
@@ -76,39 +69,45 @@ async function run(cmd: string, args: string[], options?: {
 }
 
 /**
- * Download the grammar-build step's `.zcheck` and unpack it.
+ * Download the grammar-build step's `.drb` and extract the three model files
+ * teaksta needs.
  */
-async function unpackZcheck(): Promise<string> {
-  await downloadCompressedArtifacts(ZCHECK_GLOB)
+async function unpackGrammarDrb(): Promise<string> {
+  await downloadCompressedArtifacts(GRAMMAR_DRB_GLOB)
 
-  const zchecks = await globFiles(ZCHECK_GLOB)
-  if (zchecks.length === 0) {
+  const drbs = await globFiles(GRAMMAR_DRB_GLOB)
+  if (drbs.length === 0) {
     throw new Error(
-      "No .zcheck found; the teaksta bundle build needs the grammar-build " +
+      "No grammar .drb found; the teaksta bundle build needs the grammar-build " +
         "step's output for the tokeniser, whitespace analyser and mwe-dis",
     )
   }
-  if (zchecks.length > 1) {
+  if (drbs.length > 1) {
     throw new Error(
-      `Expected exactly one .zcheck, found ${zchecks.length}: ${
-        zchecks.join(", ")
+      `Expected exactly one grammar .drb, found ${drbs.length}: ${
+        drbs.join(", ")
       }`,
     )
   }
 
-  const zcheckDir = path.join(Deno.cwd(), "build", "teaksta-zcheck")
-  await fs.ensureDir(zcheckDir)
-  // A .zcheck is a flat zip; bsdtar (libarchive-tools, in the agent image)
-  // reads it without a separate unzip step.
-  await run("bsdtar", ["-xf", zchecks[0], "-C", zcheckDir])
+  const grammarDir = path.join(Deno.cwd(), "build", "teaksta-grammar")
+  await fs.ensureDir(grammarDir)
+  await run("box", [
+    "extract",
+    "--quiet",
+    "-o",
+    grammarDir,
+    drbs[0],
+    ...REQUIRED_GRAMMAR_FILES,
+  ])
 
-  for (const file of REQUIRED_ZCHECK_FILES) {
-    if (!(await fs.exists(path.join(zcheckDir, file)))) {
-      throw new Error(`${file} not found in ${zchecks[0]}`)
+  for (const file of REQUIRED_GRAMMAR_FILES) {
+    if (!(await fs.exists(path.join(grammarDir, file)))) {
+      throw new Error(`${file} not found in ${drbs[0]}`)
     }
   }
 
-  return zcheckDir
+  return grammarDir
 }
 
 export default async function langTeakstaBundleBuild(
@@ -130,7 +129,7 @@ export default async function langTeakstaBundleBuild(
   await setupLangToolchain()
   await downloadAndRestoreDependencySnapshot()
 
-  const zcheckDir = await unpackZcheck()
+  const grammarDir = await unpackGrammarDrb()
 
   // lang-deps fetches declared siblings best-effort, so one it couldn't
   // clone is missing from the snapshot too — say so plainly rather than
@@ -145,11 +144,12 @@ export default async function langTeakstaBundleBuild(
     )
   }
 
-  logger.info(`Assembling teaksta assets (ZCHECK_DIR=${zcheckDir})`)
+  logger.info(`Assembling teaksta assets (GRAMMAR_DIR=${grammarDir})`)
   await run("bash", [ASSEMBLE_SCRIPT], {
     cwd: TEAKSTA_DIR,
     env: {
-      ZCHECK_DIR: zcheckDir,
+      GRAMMAR_DIR: grammarDir,
+      ZCHECK_DIR: grammarDir,
       SHARED_SMI: sharedSmi,
     },
   })

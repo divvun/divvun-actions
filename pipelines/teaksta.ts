@@ -74,20 +74,11 @@ export function pipelineTeaksta(): BuildkitePipeline {
       }),
       command({
         key: "models",
-        // EXPECTED TO SOFT-FAIL until giellalt/lang-sme has published its
-        // first teaksta-sme/dev-latest release: the bundle asset this step
-        // downloads only starts existing once the lang-sme side of this change
-        // (actions/lang/build-teaksta-bundle.ts) lands AND
-        // `.build-config.yml`'s `build.teaksta-bundle` is flipped to true in
-        // that repo. Until then the download fails, the step goes red-but-soft,
-        // and nothing downstream is blocked. Drop the soft_fail once the
-        // release exists and this step has been seen green.
-        label: "Test with models (soft-fail until lang-sme publishes)",
+        label: "Test with models",
         command: "divvun-actions run teaksta-models",
         agents: { queue: "linux", size: "large" },
         branches: "main",
         depends_on: ["check"],
-        soft_fail: true,
         plugins: [cachePlugin("models")],
       }),
       command({
@@ -96,7 +87,7 @@ export function pipelineTeaksta(): BuildkitePipeline {
         command: "divvun-actions run teaksta-deploy",
         agents: { queue: "linux" },
         branches: "main",
-        depends_on: ["check"],
+        depends_on: ["check", "models"],
       }),
       command({
         label: "Bump k8s app manifest",
