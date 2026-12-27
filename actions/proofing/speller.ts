@@ -2,8 +2,9 @@
 //
 // Everything in it but the pipeline comes from one speller: the lexicon and
 // error model giella-core's `dhfst-spellers` target makes of
-// `<name>-desktop.zhfst`, and that archive's own lexicon, as `cgspell` cannot
-// read a DHFST one. The default pipeline, `spelling`, gives a grammar
+// `<name>-desktop.zhfst`, and that archive's own lexicon (packed as DHFST type
+// 4 lookup where hfst and divvun-runtime support it, as `cgspell` cannot read
+// a DHFST type 2 acceptor). The default pipeline, `spelling`, gives a grammar
 // checker's output, and the other, `speller`, the speller's own.
 
 import * as path from "@std/path"
@@ -19,6 +20,31 @@ export const spellerFiles = (name: string) => ({
   acceptor: `${name}.acceptor.dhfst`,
   errmodel: `${name}.errmodel.dhfst`,
 })
+
+/** Whether this agent's hfst-fst2fst writes and divvun-runtime reads DHFST type 4 lookup. */
+async function supportsDhfstLookup(): Promise<boolean> {
+  try {
+    const [hfst, drt] = await Promise.all([
+      new Deno.Command("hfst-fst2fst", { args: ["--help"], stderr: "null" })
+        .output(),
+      new Deno.Command("divvun-runtime", {
+        args: ["--version"],
+        stderr: "null",
+      }).output(),
+    ])
+    if (hfst.code !== 0 || drt.code !== 0) return false
+    const hfstHelp = new TextDecoder().decode(hfst.stdout)
+    if (!/--dhfst-type[^\n]*lookup/.test(hfstHelp)) return false
+    const ver = new TextDecoder().decode(drt.stdout).match(
+      /^Divvun Runtime v(\d+)\.(\d+)\.(\d+)/m,
+    )
+    if (!ver) return false
+    const [major, minor, patch] = ver.slice(1).map(Number)
+    return major > 0 || minor > 4 || (minor === 4 && patch >= 4)
+  } catch {
+    return false
+  }
+}
 
 /** Unpack the HFST lexicon of a .zhfst into `dir`, and return its path. */
 export async function unpackAcceptor(
@@ -47,7 +73,24 @@ export async function stageSpeller(
   await Deno.mkdir(assets)
 
   const files = spellerFiles(name)
-  await unpackAcceptor(path.join(spellersDir, files.zhfst), assets)
+  const acceptorPath = await unpackAcceptor(
+    path.join(spellersDir, files.zhfst),
+    assets,
+  )
+  if (await supportsDhfstLookup()) {
+    const tmp = `${acceptorPath}.dhfst.tmp`
+    await builder.exec("hfst-fst2fst", [
+      "-f",
+      "dhfst",
+      "--dhfst-type",
+      "lookup",
+      "-i",
+      acceptorPath,
+      "-o",
+      tmp,
+    ])
+    await Deno.rename(tmp, acceptorPath)
+  }
   for (const model of ["acceptor", "errmodel"] as const) {
     await Deno.copyFile(
       path.join(spellersDir, files[model]),
