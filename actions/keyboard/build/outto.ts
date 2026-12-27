@@ -14,7 +14,8 @@ import * as target from "~/target.ts"
 import { OuttoBuilder } from "~/util/outto.ts"
 import { Kbdgen } from "~/util/shared.ts"
 import logger from "~/util/log.ts"
-import type { WindowsLayout } from "./layouts.ts"
+import { keyboardPackageId, type WindowsLayout } from "./layouts.ts"
+export { keyboardPackageId } from "./layouts.ts"
 import type { KeyboardToolchain } from "./toolchain.ts"
 import { addWindToOutto, stageWindInstaller } from "./wind.ts"
 import {
@@ -167,24 +168,6 @@ export async function buildKeyboardWindowsOutto(
 }
 
 /**
- * The outto package id of the keyboard bundle `<name>.kbdgen`,
- * `no.divvun.keyboard.<name>`, as spellers are `no.divvun.speller.<tag>`.
- * It names the install's Add/Remove Programs entry, which is what a package
- * index's product code has to match.
- */
-export function keyboardPackageId(bundlePath: string): string {
-  const name = path.basename(bundlePath).replace(/\.kbdgen$/i, "")
-    .toLowerCase()
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
-    throw new Error(
-      `${bundlePath} is not named <name>.kbdgen with a name of letters, ` +
-        "digits and hyphens, so it gives no outto package id",
-    )
-  }
-  return `no.divvun.keyboard.${name}`
-}
-
-/**
  * Production kbdgen's payload: 32-bit hosts get kbdi.exe, 64-bit hosts get
  * kbdi-x64.exe renamed to kbdi.exe so the run hooks can reference a single
  * name. `i386/` goes to System32 on 32-bit Windows, `amd64/` to System32 on
@@ -259,25 +242,26 @@ function addV4Files(oBuilder: OuttoBuilder) {
 
 /**
  * Adds one layout's kbdi runs and shortcut, all passing the braced product
- * code, and returns its `keyboard_enable` arguments. It first removes the
- * layout that an Inno installer registered under the unclosed `{guid`: the
- * Inno uninstaller that legacyInnoAppId runs passes a code that matches
- * nothing, so without this keyboard_install would register the layout a
- * second time beside it. The shortcut goes in the Start Menu folder
+ * code, and returns its `keyboard_enable` arguments. It first retires any
+ * layout that an earlier installer registered under the unclosed `{guid` Inno
+ * code or the previous `kbd<...>` `{guid}` code so upgrades never register a
+ * duplicate layout beside it. The shortcut goes in the Start Menu folder
  * `startMenuFolder`, where the Inno installers' `{group}` put it.
  */
-function addLayoutToOuttoManifest(
+export function addLayoutToOuttoManifest(
   oBuilder: OuttoBuilder,
   layout: WindowsLayout,
   startMenuFolder: string,
 ): string {
-  oBuilder.run({
-    phase: "after_install",
-    command: "#{app}/kbdi.exe",
-    arguments: `keyboard_uninstall "${layout.legacyProductCode}"`,
-    wait: true,
-    show: "hidden",
-  })
+  for (const retiredProductCode of layout.retiredProductCodes) {
+    oBuilder.run({
+      phase: "after_install",
+      command: "#{app}/kbdi.exe",
+      arguments: `keyboard_uninstall "${retiredProductCode}"`,
+      wait: true,
+      show: "hidden",
+    })
+  }
 
   const installArgs: string[] = [
     "keyboard_install",

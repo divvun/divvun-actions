@@ -135,7 +135,7 @@ function addLayoutToInstaller(
       builder
         .withFilename("{app}\\kbdi.exe")
         .withParameter("keyboard_uninstall")
-        .withParameter(innoProductCode(layout.guid))
+        .withParameter(innoProductCode(layout.legacyGuid))
         .withFlags(["runhidden", "waituntilterminated"])
 
       return builder

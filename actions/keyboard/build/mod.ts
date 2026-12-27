@@ -137,7 +137,7 @@ async function buildWindowsKeyboard(
   const outputPath = await Kbdgen.buildWindows(bundlePath, toolchain.kbdgen)
   logger.debug("Windows keyboard built")
 
-  const layouts = await loadWindowsLayouts(bundlePath)
+  const layouts = await loadWindowsLayouts(bundlePath, toolchain.kind)
   let payloadDir: string
   if (toolchain.kind === "v4") {
     payloadDir = path.join(outputPath, "installer-payload")

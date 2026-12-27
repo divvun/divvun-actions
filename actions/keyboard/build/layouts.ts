@@ -8,6 +8,7 @@ import * as uuid from "@std/uuid"
 import sign from "~/services/windows-codesign.ts"
 import logger from "~/util/log.ts"
 import { Kbdgen } from "~/util/shared.ts"
+import type { KeyboardToolchainKind } from "./toolchain.ts"
 
 /**
  * The layout DLL variants kbdgen builds into `<out>/<variant>/<name>.dll`
@@ -35,27 +36,47 @@ export type LayoutDllVariant = typeof LAYOUT_DLL_VARIANTS[number]
 
 export type WindowsLayout = {
   locale: string
-  /** kbdgen's keyboard name, `kbd<id>`; the DLL is `<kbdId>.dll`. */
+  /**
+   * kbdgen's keyboard name for the active toolchain (`divvunkbd-<id or tag>`
+   * for `v4`, `kbd<id or tag[:5]>` for `production`); the DLL is
+   * `<kbdId>.dll`.
+   */
   kbdId: string
   dllName: string
   languageCode: string
   languageName: string | undefined
   displayName: string
-  /** The layout's GUID, unbraced, derived from `kbdId`. */
+  /**
+   * The layout's GUID, unbraced, derived from the outto package convention
+   * (`no.divvun.keyboard.<bundle>.<id or locale>`).
+   */
   guid: string
   /**
-   * The braced `{guid}` passed to every kbdi command. kbdi stores it as the
-   * layout's `Layout Product Code` on `keyboard_install` and finds the layout
+   * The braced `{guid}` passed to every kbdi command for outto installers.
+   * kbdi stores it as the layout's `Layout Product Code` on
+   * `keyboard_install`, parses it with `tsf::parse_guid`, and finds the layout
    * by comparing that value byte for byte on `keyboard_enable` and
    * `keyboard_uninstall`, so all three must pass this exact string.
    */
   productCode: string
   /**
-   * The `{guid` form (no closing brace) that older Inno installers
+   * The older unbraced GUID derived from `kbd<id or tag[:5]>`, kept for legacy
+   * Inno Setup uninstalls and for retiring earlier installs on upgrade.
+   */
+  legacyGuid: string
+  /**
+   * The `{legacyGuid` form (no closing brace) that older Inno installers
    * registered. Installing removes a layout registered under it, which the
    * uninstaller would otherwise never find.
    */
   legacyProductCode: string
+  /**
+   * Product codes registered by earlier installers (the unclosed `{guid` Inno
+   * form and the previous braced `{guid}` derived from `kbd<...>`). Outto
+   * retires every entry on `after_install` before registering `productCode` so
+   * upgrading users never end up with duplicate layouts.
+   */
+  retiredProductCodes: string[]
 }
 
 const textEncoder = new TextEncoder()
@@ -63,6 +84,24 @@ const KBDGEN_NAMESPACE = await uuid.v5.generate(
   uuid.NAMESPACE_DNS,
   textEncoder.encode("divvun.no"),
 )
+
+/**
+ * The outto package id of the keyboard bundle `<name>.kbdgen`,
+ * `no.divvun.keyboard.<name>`, as spellers are `no.divvun.speller.<tag>`.
+ * It names the install's Add/Remove Programs entry, which is what a package
+ * index's product code has to match.
+ */
+export function keyboardPackageId(bundlePath: string): string {
+  const name = path.basename(bundlePath).replace(/\.kbdgen$/i, "")
+    .toLowerCase()
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+    throw new Error(
+      `${bundlePath} is not named <name>.kbdgen with a name of letters, ` +
+        "digits and hyphens, so it gives no outto package id",
+    )
+  }
+  return `no.divvun.keyboard.${name}`
+}
 
 /**
  * Whether kbdgen builds a Windows layout DLL from the layout. A format 4
@@ -91,17 +130,34 @@ function layoutTarget(layout: { [key: string]: any }) {
   return targets["config"] || {}
 }
 
-function getKbdId(locale: string, target: { [key: string]: any }) {
-  if ("id" in target) {
+function getLegacyKbdId(locale: string, target: { [key: string]: any }) {
+  if ("id" in target && target["id"]) {
     return "kbd" + target["id"]
   }
-  return "kbd" + locale.replace(/[^A-Za-z0-9-]/g, "").substr(0, 5)
+  return "kbd" + locale.replace(/[^A-Za-z0-9-]/g, "").slice(0, 5)
 }
 
-/** The bundle's layouts that have Windows input, in bundle order. */
+function layoutSuffix(locale: string, target: { [key: string]: any }): string {
+  const raw = "id" in target && target["id"] ? String(target["id"]) : locale
+  return raw.replace(/[^A-Za-z0-9_-]/g, "")
+}
+
+function getV4KbdId(locale: string, target: { [key: string]: any }) {
+  return "divvunkbd-" + layoutSuffix(locale, target)
+}
+
+/**
+ * The bundle's layouts that have Windows input, in bundle order.
+ *
+ * `toolchain` selects the DLL naming scheme matching the kbdgen binary that
+ * built them: `production` (`kbdgen` `main`) emits `kbd<id or locale[:5]>.dll`
+ * and `v4` (`kbdgen` `v4`) emits `divvunkbd-<id or locale>.dll`.
+ */
 export async function loadWindowsLayouts(
   bundlePath: string,
+  toolchain: KeyboardToolchainKind = "production",
 ): Promise<WindowsLayout[]> {
+  const packageId = keyboardPackageId(bundlePath)
   const layouts = await Kbdgen.loadLayouts(bundlePath)
   const result: WindowsLayout[] = []
   for (const [locale, layout] of Object.entries(layouts)) {
@@ -109,15 +165,26 @@ export async function loadWindowsLayouts(
       continue
     }
     const target = layoutTarget(layout)
-    const kbdId = getKbdId(locale, target)
+    const legacyKbdId = getLegacyKbdId(locale, target)
+    const kbdId = toolchain === "v4" ? getV4KbdId(locale, target) : legacyKbdId
     const displayName = layout["displayNames"]?.[locale]
     if (!displayName) {
       throw new Error(`Display name for ${locale} not found`)
     }
+    const legacyGuid = await uuid.v5.generate(
+      KBDGEN_NAMESPACE,
+      textEncoder.encode(legacyKbdId),
+    )
+    const outtoLayoutName = `${packageId}.${layoutSuffix(locale, target)}`
     const guid = await uuid.v5.generate(
       KBDGEN_NAMESPACE,
-      textEncoder.encode(kbdId),
+      textEncoder.encode(outtoLayoutName),
     )
+    const productCode = `{${guid}}`
+    const legacyProductCode = `{${legacyGuid}`
+    const legacyBracedProductCode = `{${legacyGuid}}`
+    const retiredProductCodes = [legacyProductCode, legacyBracedProductCode]
+      .filter((code) => code !== productCode)
     result.push({
       locale,
       kbdId,
@@ -126,8 +193,10 @@ export async function loadWindowsLayouts(
       languageName: target["languageName"],
       displayName,
       guid,
-      productCode: `{${guid}}`,
-      legacyProductCode: `{${guid}`,
+      productCode,
+      legacyGuid,
+      legacyProductCode,
+      retiredProductCodes,
     })
   }
   return result
