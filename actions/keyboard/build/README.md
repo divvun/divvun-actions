@@ -22,7 +22,8 @@ group (`pipelineDesktopKeyboard`), which builds the outto installer with the
 `v4` toolchain (`toolchain.ts`) and uploads it as a build artifact; kbdgen v4
 keyboards get no Inno Setup installer. Other bundles keep the production
 steps, with kbdgen from the `dev-latest` prerelease of `divvun/kbdgen`, which
-its `main` branch replaces on every build, and kbdi from pahkat.
+its `main` branch replaces on every build, and kbdi from the `dev-latest`
+prerelease of `divvun/kbdi`, which its `main` branch replaces on every build.
 
 Pushes to the keyboard's `v4` branch also deploy the signed installer
 (`runDesktopKeyboardDeployWindowsV4`). It is added to the keyboard

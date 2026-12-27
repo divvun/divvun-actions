@@ -12,20 +12,20 @@ import {
 } from "~/actions/kbdgen/v4.ts"
 import {
   KBDI_BUILDS,
+  KBDI_DEV_TAG,
   KBDI_NAME,
   KBDI_REPO,
   KBDI_V4_TAG,
 } from "~/actions/kbdi/v4.ts"
 import { assetGhPattern, assetPsPattern } from "~/util/asset_name.ts"
 import logger from "~/util/log.ts"
-import { PahkatPrefix } from "~/util/shared.ts"
 import { downloadVerifiedReleaseAsset } from "./release_asset.ts"
 import { downloadTipInstaller } from "./tip.ts"
 
 /**
  * `production`: kbdgen from the KBDGEN_DEV_TAG prerelease of KBDGEN_REPO, and
- * kbdi from pahkat's nightly devtools. kbdgen builds `x86` and `x64` layout
- * DLLs, which the installers ship as `i386`, `amd64` and `wow64`.
+ * kbdi from the KBDI_DEV_TAG prerelease of KBDI_REPO. kbdgen builds `x86` and
+ * `x64` layout DLLs, which the installers ship as `i386`, `amd64` and `wow64`.
  *
  * `v4`: kbdgen and the text service installer from the KBDGEN_V4_TAG
  * prerelease of KBDGEN_REPO, and kbdi from the KBDI_V4_TAG prerelease of
@@ -58,23 +58,17 @@ const LAYOUT_DLL_TARGETS = [
 ]
 
 /**
- * Installs or downloads the `kind` toolchain. A v4 toolchain lives in
- * `workDir`, which must outlive the build.
+ * Downloads the `kind` toolchain into `workDir`, which must outlive the build.
  */
 export async function prepareWindowsToolchain(
   kind: KeyboardToolchainKind,
   workDir: string,
 ): Promise<KeyboardToolchain> {
   if (kind === "production") {
-    const kbdgen = await downloadWindowsKbdgen(KBDGEN_DEV_TAG, workDir)
-    await PahkatPrefix.bootstrap(["devtools"], "nightly")
-    logger.debug("Installing kbdi")
-    await PahkatPrefix.install(["kbdi"])
-    logger.debug("Installed kbdi")
     return {
       kind,
-      kbdgen,
-      kbdiBinDir: path.join(PahkatPrefix.path, "pkg", "kbdi", "bin"),
+      kbdgen: await downloadWindowsKbdgen(KBDGEN_DEV_TAG, workDir),
+      kbdiBinDir: await downloadKbdi(KBDI_DEV_TAG, workDir),
     }
   }
 
@@ -84,7 +78,7 @@ export async function prepareWindowsToolchain(
   return {
     kind,
     kbdgen: await downloadWindowsKbdgen(KBDGEN_V4_TAG, workDir),
-    kbdiBinDir: await downloadKbdi(workDir),
+    kbdiBinDir: await downloadKbdi(KBDI_V4_TAG, workDir),
     tipInstaller: await downloadTipInstaller(KBDGEN_V4_TAG, tipDir),
   }
 }
@@ -116,11 +110,14 @@ export async function downloadWindowsKbdgen(
 }
 
 /**
- * The keyboard payload's kbdi builds from the KBDI_V4_TAG prerelease of
- * KBDI_REPO, each checked against its BLAKE3SUMS, in `<workDir>/kbdi-bin`
- * under the names the production payload has.
+ * The keyboard payload's kbdi builds from KBDI_REPO's `tag` prerelease, each
+ * checked against its BLAKE3SUMS, in `<workDir>/kbdi-bin` under the names the
+ * installer payloads expect (`kbdi.exe` and `kbdi-x64.exe`).
  */
-async function downloadKbdi(workDir: string): Promise<string> {
+export async function downloadKbdi(
+  tag: string,
+  workDir: string,
+): Promise<string> {
   const binDir = path.join(workDir, "kbdi-bin")
   await Deno.mkdir(binDir)
   for (const { target, payload, keyboardPayload } of KBDI_BUILDS) {
@@ -129,7 +126,7 @@ async function downloadKbdi(workDir: string): Promise<string> {
     await Deno.mkdir(directory)
     const kbdi = await downloadVerifiedReleaseAsset({
       repo: KBDI_REPO,
-      tag: KBDI_V4_TAG,
+      tag,
       ghPattern: assetGhPattern(KBDI_NAME, target, "exe"),
       pattern: new RegExp(assetPsPattern(KBDI_NAME, target, "exe")),
       label: `kbdi ${target}`,

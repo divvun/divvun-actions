@@ -1,6 +1,7 @@
 // kbdi never reaches pahkat from Buildkite. Pushes to its `main` branch
-// publish kbdi to the KBDI_DEV_TAG prerelease, and pushes to its `v4` branch
-// to the KBDI_V4_TAG prerelease, which the kbdgen v4 keyboard builds download
+// publish kbdi to the KBDI_DEV_TAG prerelease, which production Windows
+// keyboard builds download, and pushes to its `v4` branch publish to the
+// KBDI_V4_TAG prerelease, which the kbdgen v4 keyboard builds download
 // (actions/keyboard/build/toolchain.ts).
 
 import * as builder from "~/builder.ts"
